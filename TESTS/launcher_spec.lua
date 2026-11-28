@@ -47,6 +47,30 @@ describe("the rules command", function()
     says(r, "usage: rules.lua")
   end)
 
+  it("runs from Git Bash with and without MSYS_NO_PATHCONV", function()
+    -- MSYS_NO_PATHCONV=1 (briefs set it to keep `origin/main:path` whole) stops MSYS from turning the `/e/...` path
+    -- of the script into one the native nvim knows; the launcher must hand over a Windows path itself
+    if not win then
+      print("n/a  Git Bash exists on Windows only")
+      return
+    end
+    local git_bash = "C:/Program Files/Git/bin/bash.exe"
+    if vim.fn.executable(git_bash) ~= 1 then
+      print("n/a  no Git Bash at " .. git_bash)
+      return
+    end
+    for _, conv in ipairs({ "1", "" }) do
+      local r = vim
+        .system({ git_bash, bin .. "/rules", "no-such-command" }, {
+          text = true,
+          env = { PATH = with_nvim, MSYS_NO_PATHCONV = conv ~= "" and conv or nil },
+        })
+        :wait(60000)
+      assert.are.equal(2, r.code, "MSYS_NO_PATHCONV=" .. conv .. ": " .. (r.stderr or ""))
+      says(r, "usage: rules.lua")
+    end
+  end)
+
   it("says so, with exit code 3, when nvim is not on the PATH", function()
     local bare
     if win then
