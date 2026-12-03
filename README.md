@@ -23,10 +23,9 @@
 
 > Part of the [wkd](https://wkdsteve.github.io/wkd/) family — see this plugin's [page](https://wkdsteve.github.io/wkd/p/rules/) on the site.
 
-A rule/checklist engine for Neovim. `rules.nvim` reads a set of rules you
-point it at, runs whichever of them can be checked mechanically against a
-repo, and reports the rest as a worklist — it never pretends to give an
-automatic verdict on a rule that actually needs human or agent judgment.
+A rule and checklist engine for Neovim. `rules.nvim` reads a set of rules,
+checks those that can be checked mechanically against a repo, and lists the
+others, which need a person or an agent to judge them, as a worklist.
 
 The plugin ships with **no opinions of its own**: no bundled style guide, no
 default rule set. What gets checked is entirely a `rulesets` config path you
