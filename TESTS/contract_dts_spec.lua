@@ -256,7 +256,7 @@ describe("scripts/contract/dts.lua: what it refuses", function()
   end)
 
   it("never answers with `any`", function()
-    -- the one open case, an empty schema, is `unknown`: the honest word for "anything" in TypeScript
+    -- the one open case, an empty schema, is `unknown`: the correct word for "anything" in TypeScript
     local text = gen({ type = "object", properties = { p = {}, q = true } })
     assert.is_nil(text:find("any", 1, true))
     assert.matches("p?: unknown;", text, 1, true)
