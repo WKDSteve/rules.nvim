@@ -2,6 +2,9 @@
 -- (templates/rules-vault-ci.yml) in a real checkout: a repository checked out by a git that turns LF into CRLF (a
 -- Windows runner's default), with the `.gitattributes` the vault has. What the step looks at is the checkout, so what
 -- the attributes say only counts when it takes effect. The shared code is TESTS/helpers/vault_ci.lua.
+-- @timeout case=180000
+-- (the green case runs every step of the workflow, nvim included: beside a run of the other system it took more than
+-- the project's 30 s on Windows; a real hang is still caught, each step waits at most 120 s)
 ---@diagnostic disable: need-check-nil
 local here = vim.fs.dirname(vim.fs.normalize(debug.getinfo(1, "S").source:sub(2)))
 local ci = dofile(here .. "/helpers/vault_ci.lua")
