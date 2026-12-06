@@ -897,7 +897,11 @@ describe("rules.engine.catalog.build", function()
       end
       assert.are.equal("ORIGINAL\n", read(outside .. "/keep.md"))
       assert.are.same({ "keep.md" }, vim.fn.readdir(outside), "nothing else was made there")
-      assert.are.equal("unchanged", result_of(catalog.build(root), "regeln/DEP.md").status, "the honest layout was written above")
+      assert.are.equal(
+        "unchanged",
+        result_of(catalog.build(root), "regeln/DEP.md").status,
+        "the correct layout was written above"
+      )
     end)
 
     it("does not write through a link below a folder either", function()
