@@ -1,3 +1,6 @@
 /doc/tags
 /docs/map/
 /.ci-last.json
+
+# Agent worktrees (marksman reads only .gitignore)
+.claude/worktrees/
