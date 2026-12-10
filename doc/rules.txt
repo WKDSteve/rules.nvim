@@ -102,6 +102,12 @@ and makes one (`:RulesVault create <dir>`).
 ==============================================================================
 COMMANDS                                                        *rules-commands*
 
+                                                                        *:Rules*
+:Rules {subcommand} [args]
+    Checks a project against its rulesets and keeps the rules themselves
+    (`check`, `gate`, `review`, `new`, `waive` and more), with <Tab>
+    completion. Each subcommand follows below.
+
                                                                   *:Rules_check*
 :Rules check [{path}]
     Runs every rule whose ID prefix matches the required |--family| flag
