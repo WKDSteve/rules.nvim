@@ -696,16 +696,11 @@ end
 
 -- ── the disk ─────────────────────────────────────────────────────────────────
 
+-- The whole file in binary mode, nil when it cannot be read (lib.nvim.fs.read; its error text is not used here).
 ---@param path string
 ---@return string|nil
 local function read_file(path)
-  local f = io.open(path, "rb")
-  if not f then
-    return nil
-  end
-  local text = f:read("*a")
-  f:close()
-  return text
+  return (require("lib.nvim.fs.read")(path))
 end
 
 --- Paths that differ only in case are one file on Windows and (by default) on macOS.
