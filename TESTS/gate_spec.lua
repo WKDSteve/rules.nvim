@@ -90,6 +90,71 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     assert.is_true(changed[vim.fs.normalize(vim.fn.fnamemodify(dir .. "/new_file.lua", ":p"))])
   end)
 
+  ---@param dir string
+  ---@param rel string
+  ---@return string
+  local function abs(dir, rel)
+    return vim.fs.normalize(vim.fn.fnamemodify(dir .. "/" .. rel, ":p"))
+  end
+
+  it("reports a deleted, a renamed and an untracked file, and leaves an untouched one out", function()
+    local dir = git_repo()
+    vim.fn.writefile({ "x" }, dir .. "/gone.lua")
+    vim.fn.writefile({ "same body, long enough to be seen as a rename by git" }, dir .. "/old_name.lua")
+    vim.fn.system({ "git", "-C", dir, "add", "-A" })
+    vim.fn.system({ "git", "-C", dir, "commit", "-q", "-m", "more" })
+    vim.fn.delete(dir .. "/gone.lua")
+    vim.fn.system({ "git", "-C", dir, "mv", "old_name.lua", "new_name.lua" })
+    vim.fn.writefile({ "u" }, dir .. "/untracked.lua")
+
+    local changed, err = gate.diff_files(dir, "HEAD")
+
+    assert.is_nil(err)
+    assert.is_true(changed[abs(dir, "gone.lua")])
+    assert.is_true(changed[abs(dir, "new_name.lua")])
+    assert.is_true(changed[abs(dir, "untracked.lua")])
+    assert.is_nil(changed[abs(dir, "unchanged.lua")])
+  end)
+
+  it("resolves paths against a subfolder of the repo, not the repo top", function()
+    local dir = git_repo()
+    vim.fn.mkdir(dir .. "/sub", "p")
+    vim.fn.writefile({ "a" }, dir .. "/sub/tracked.lua")
+    vim.fn.system({ "git", "-C", dir, "add", "-A" })
+    vim.fn.system({ "git", "-C", dir, "commit", "-q", "-m", "sub" })
+    vim.fn.writefile({ "b" }, dir .. "/sub/tracked.lua")
+    vim.fn.writefile({ "c" }, dir .. "/sub/fresh.lua")
+
+    local changed, err = gate.diff_files(dir .. "/sub", "HEAD")
+
+    assert.is_nil(err)
+    assert.is_true(changed[abs(dir, "sub/tracked.lua")])
+    assert.is_true(changed[abs(dir, "sub/fresh.lua")])
+    assert.is_nil(changed[abs(dir, "sub/sub/tracked.lua")])
+  end)
+
+  it("keeps a file name with unusual characters intact", function()
+    local dir = git_repo()
+    vim.fn.writefile({ "x" }, dir .. "/sp\u{e4}ce name.lua")
+
+    local changed = gate.diff_files(dir, "HEAD")
+
+    assert.is_true(changed[abs(dir, "sp\u{e4}ce name.lua")])
+  end)
+
+  it("start_diff().collect() gives the same set as diff_files, with the work in between", function()
+    local dir = git_repo()
+    vim.fn.writefile({ "m" }, dir .. "/unchanged.lua")
+    vim.fn.writefile({ "n" }, dir .. "/fresh.lua")
+
+    local handle = gate.start_diff(dir, "HEAD")
+    local later = handle.collect()
+
+    assert.are.same(gate.diff_files(dir, "HEAD"), later)
+    local _, err = gate.start_diff(dir, "not-a-real-ref").collect()
+    assert.is_not_nil(err)
+  end)
+
   it("reports an error, not a crash, for an invalid git ref", function()
     local dir = git_repo()
     local changed, err = gate.diff_files(dir, "not-a-real-ref")

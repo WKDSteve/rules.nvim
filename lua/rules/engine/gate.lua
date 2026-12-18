@@ -56,35 +56,77 @@ function M.unknown_families(rules, families)
   return unknown
 end
 
+---Longest a collected git call may take before it is killed and reported as an error (ms).
+local GIT_WAIT_MS = 10000
+
+---NUL-separated git output -> a set of absolute normalized paths, each `rel` taken
+---against `root` (both git calls below are `--relative`/cwd-relative to `root`).
+---@param root string
+---@param out string
+---@param into table<string, true>
+local function add_paths(root, out, into)
+  for _, rel in ipairs(vim.split(out, "\0", { trimempty = true })) do
+    into[vim.fs.normalize(vim.fn.fnamemodify(root .. "/" .. rel, ":p"))] = true
+  end
+end
+
+--- Start the two git calls behind `diff_files` WITHOUT waiting: they run in
+--- parallel to each other and to whatever the caller does next (the gate's
+--- checks); `collect()` waits for them only when the answer is needed. Both
+--- use `-z` (no quoting of unusual names) and `--relative`, so every path is
+--- relative to `root` even when `root` is a subfolder of the repository (a
+--- plain `git diff --name-only` is relative to the repository top, which
+--- `root .. "/" .. rel` got wrong there).
+---@param root string
+---@param git_ref string
+---@return { collect: fun(): table<string, true>|nil, string|nil }
+function M.start_diff(root, git_ref)
+  local function spawn(args)
+    local ok, obj = pcall(vim.system, vim.list_extend({ "git", "-C", root }, args), { text = true })
+    return ok and obj or nil, not ok and tostring(obj) or nil
+  end
+  local diff, diff_spawn_err = spawn({ "diff", "--name-only", "--relative", "-z", git_ref })
+  local untracked = spawn({ "ls-files", "--others", "--exclude-standard", "-z" })
+
+  return {
+    collect = function()
+      if not diff then
+        if untracked then
+          untracked:kill(9)
+        end
+        return nil, "git diff failed: " .. diff_spawn_err
+      end
+      local res = diff:wait(GIT_WAIT_MS)
+      if res.code ~= 0 then
+        if untracked then
+          untracked:kill(9)
+        end
+        return nil, "git diff failed: " .. vim.trim((res.stderr or "") .. (res.stdout or ""))
+      end
+      local changed = {}
+      add_paths(root, res.stdout or "", changed)
+      -- Best-effort: if this fails for some reason, still scope to the tracked
+      -- diff above rather than failing the whole gate over untracked-file detection.
+      local ures = untracked and untracked:wait(GIT_WAIT_MS)
+      if ures and ures.code == 0 then
+        add_paths(root, ures.stdout or "", changed)
+      end
+      return changed, nil
+    end,
+  }
+end
+
 --- The set of files changed relative to `git_ref`, as absolute normalized
 --- paths -- for scoping a gate to "just this diff" (`review`'s default).
 --- Includes brand-new untracked files too (`git diff` alone omits them,
 --- but a new file is exactly the kind of thing a review should look at).
+--- Waits for git; a caller with work to do meanwhile uses `start_diff`.
 ---@param root string
 ---@param git_ref string
 ---@return table<string, true>|nil changed  nil on a git error
 ---@return string|nil error
 function M.diff_files(root, git_ref)
-  local diff_out = vim.fn.system({ "git", "-C", root, "diff", "--name-only", git_ref })
-  if vim.v.shell_error ~= 0 then
-    return nil, "git diff failed: " .. vim.trim(diff_out)
-  end
-
-  -- Best-effort: if this fails for some reason, still scope to the tracked
-  -- diff above rather than failing the whole gate over untracked-file detection.
-  local untracked_out = vim.fn.system({ "git", "-C", root, "ls-files", "--others", "--exclude-standard" })
-  if vim.v.shell_error ~= 0 then
-    untracked_out = ""
-  end
-
-  local rel_paths = vim.split(diff_out, "\n", { trimempty = true })
-  vim.list_extend(rel_paths, vim.split(untracked_out, "\n", { trimempty = true }))
-
-  local changed = {}
-  for _, rel in ipairs(rel_paths) do
-    changed[vim.fs.normalize(vim.fn.fnamemodify(root .. "/" .. rel, ":p"))] = true
-  end
-  return changed, nil
+  return M.start_diff(root, git_ref).collect()
 end
 
 --- Narrow a run's results to only the findings that touch a changed file.

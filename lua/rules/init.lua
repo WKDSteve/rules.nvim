@@ -184,10 +184,12 @@ local function run_gate_results(gate_name, path, diff_ref)
   if not entries then
     return nil, waiver_err
   end
+  -- git starts before the checks and is collected after them: it runs in parallel to them.
+  local diff = diff_ref and gate.start_diff(root, diff_ref)
   local results = gate.run(rules, families, root, entries, run_opts(loaded_res or res))
 
-  if diff_ref then
-    local changed, err = gate.diff_files(root, diff_ref)
+  if diff then
+    local changed, err = diff.collect()
     if not changed then
       return nil, err
     end
