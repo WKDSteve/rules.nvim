@@ -140,7 +140,8 @@ bad path, a list instead of an object) is an error, never "no verdicts". `requir
   file or a link stops it, and so does a file another session changed between the read and the write.
 - `load(root)`, `parse(raw, label)`, `encode(entries)`: strict like the waivers file; sorted keys, LF.
 - `orphaned(entries, rules)`: verdicts of rules that no longer exist. `:checkhealth rules` has a section for a
-  project that keeps a verdicts file.
+  project that keeps a verdicts file. The accepted answer to a checklist item, which docmap.nvim keeps in the same file
+  under `CHECKLIST-<12 hex digits>`, is not one of them (`is_checklist_id(id)`).
 - `stale(entries, { files = { [path] = "YYYY-MM-DD" }, rules = { [id] = "YYYY-MM-DD" } })`: pure. A verdict is stale
   when the text of its rule, or a file of its evidence, changed after the day it was accepted. The caller fills the
   days from the history (`git log -1 --format=%cs -- <path>`); the engine runs no git. Two more inputs: `scope =

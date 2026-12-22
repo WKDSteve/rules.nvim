@@ -282,6 +282,25 @@ describe("rules.engine.verdicts.orphaned", function()
 
     assert.are.same({ "A-01", "B-02" }, verdicts.orphaned(entries, { { id = "C-03" } }))
   end)
+
+  it("leaves out the verdicts of checklist items, not the ids that only look like one", function()
+    local lookalikes = {
+      "CHECKLIST-0123456789a",
+      "CHECKLIST-0123456789abc",
+      "CHECKLIST-0123456789ag",
+      "CHECKLIST-0123456789AB",
+      "CHECKLIST-07",
+      "MY-CHECKLIST-0123456789ab",
+      "checklist-0123456789ab",
+    }
+    table.sort(lookalikes)
+    local entries = { ["CHECKLIST-0123456789ab"] = { verdict = "compliant" } }
+    for _, id in ipairs(lookalikes) do
+      entries[id] = { verdict = "compliant" }
+    end
+
+    assert.are.same(lookalikes, verdicts.orphaned(entries, {}))
+  end)
 end)
 
 describe("rules.engine.verdicts.stale", function()

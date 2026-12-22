@@ -527,8 +527,26 @@ end
 
 -- ── what became of a verdict ────────────────────────────────────────────────────
 
---- Verdict ids that match no loaded rule (the rule was retired or renamed).
-M.orphaned = waivers.orphaned
+local CHECKLIST_ID = "^CHECKLIST%-" .. ("[0-9a-f]"):rep(12) .. "$"
+
+--- Whether an id names an item of a project's checklist, not a rule: docmap.nvim keeps the accepted answer to such an
+--- item in this file too, under `CHECKLIST-` and the first twelve digits of a SHA-256 (its `core/checklist_agent.lua`).
+---@param id string
+---@return boolean
+function M.is_checklist_id(id)
+  return id:match(CHECKLIST_ID) ~= nil
+end
+
+--- Verdict ids that match no loaded rule (the rule was retired or renamed). The verdict of a checklist item is none of
+--- them: no ruleset ever has its id. Whether the item still exists is for docmap.nvim to say.
+---@param entries Rules.Verdicts
+---@param rules Rules.ParsedRule[]
+---@return string[] orphaned  sorted
+function M.orphaned(entries, rules)
+  return vim.tbl_filter(function(id)
+    return not M.is_checklist_id(id)
+  end, waivers.orphaned(entries, rules))
+end
 
 ---@class Rules.Verdict.Changes
 ---@field files? table<string, string>  relative file -> the day it last changed (`YYYY-MM-DD`)

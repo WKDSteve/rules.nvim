@@ -226,7 +226,15 @@ function M.check()
         warn(verr)
       else
         local orphaned = verdicts.orphaned(repo_verdicts, rules)
-        if #orphaned == 0 then
+        local items = #vim.tbl_filter(verdicts.is_checklist_id, vim.tbl_keys(repo_verdicts))
+        if #orphaned == 0 and items > 0 then
+          ok(
+            ("%d verdict(s) in cwd, %d to checklist items, the others match a loaded rule"):format(
+              vim.tbl_count(repo_verdicts),
+              items
+            )
+          )
+        elseif #orphaned == 0 then
           ok(("%d verdict(s) in cwd, all match a loaded rule"):format(vim.tbl_count(repo_verdicts)))
         else
           warn(

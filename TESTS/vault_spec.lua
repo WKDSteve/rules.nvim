@@ -432,6 +432,28 @@ describe("rules.vault", function()
       assert.is_truthy(line_with(lines, "GONE-07"))
     end)
 
+    it("does not take the verdict of a checklist item for an orphaned rule, and still reports a real one", function()
+      local project = tmp_dir()
+      local entry = { verdict = "compliant", date = "2026-10-22", by = "S", evidence = {} }
+      local doc = { ["DEP-01"] = entry, ["CHECKLIST-0123456789ab"] = entry }
+      write_raw(project .. "/.rules-verdicts.json", vim.json.encode(doc))
+      config.setup({ vault = make_vault() })
+
+      local lines = health(project)
+
+      assert.is_nil(line_with(lines, "orphaned"))
+      assert.is_truthy(line_with(lines, "ok: 2 verdict(s) in cwd, 1 to checklist items, the others match a loaded rule"))
+
+      doc["GONE-07"], doc["CHECKLIST-07"] = entry, entry
+      write_raw(project .. "/.rules-verdicts.json", vim.json.encode(doc))
+
+      lines = health(project)
+
+      local orphaned = line_with(lines, "warn: 4 verdict(s) in cwd, 2 orphaned")
+      assert.is_truthy(orphaned)
+      assert.is_truthy(vim.endswith(orphaned, ": CHECKLIST-07, GONE-07"))
+    end)
+
     it("says all verdicts match a rule when they do", function()
       local project = tmp_dir()
       local entry = { verdict = "compliant", date = "2026-10-22", by = "S", evidence = {} }
