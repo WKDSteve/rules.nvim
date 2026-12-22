@@ -82,6 +82,10 @@ reports into the quickfix list plus a readable buffer, and never claims to
 have checked everything at once — checking a whole rule catalog against a
 whole repo is a multi-hour task in practice, not a single command.
 
+After a check or a gate reported, `User RulesChecked` is fired with the folder,
+the verdict and the number of failed rules, for a statusline or a dashboard
+([The event `RulesChecked`](docs/BINDINGS.md#the-event-ruleschecked)).
+
 `:Rules stats` gives a structural overview of what's loaded (per-family
 totals, automated vs. manual, severity) without running anything. `:Rules
 show <id>` jumps straight to one rule's source. `--family=`, a gate's name,

@@ -442,6 +442,33 @@ scope a rule like that to an unscoped gate instead. A check that could not
 run (status `error`) is never narrowed: it judged no file, so `--diff` keeps
 it an error.
 
+## The event `RulesChecked`
+
+After `:Rules check` and `:Rules gate` (and `require("rules").check_family` and `run_gate`) reported, `User RulesChecked`
+is fired, so a statusline or a dashboard can show the verdict without asking for it. `ev.data`:
+
+| Field | |
+| --- | --- |
+| `root` | The checked folder, absolute, forward slashes. |
+| `kind` | `"family"` or `"gate"`. |
+| `name` | The family prefix, or the name of the gate. |
+| `verdict` | `"red"` when a **critical** rule failed or could not run (the `exit_code` of the JSON form), else `"green"`. |
+| `failed` | How many rules failed or could not run, whatever their severity. |
+| `diff` | The git ref of `--diff`, only for a gate that was limited to one. |
+
+```lua
+vim.api.nvim_create_autocmd("User", {
+  pattern = "RulesChecked",
+  callback = function(ev)
+    vim.print(ev.data) -- { root = "E:/repos/x.nvim", kind = "gate", name = "release", verdict = "green", failed = 0 }
+  end,
+})
+```
+
+It comes on the main loop after the report is shown; an autocommand that raises changes nothing about it. A run that could
+not start (an unknown gate, settings that cannot be used), `--format=json|work-list` and the functions behind them, the
+command line and the machine contract send nothing.
+
 ## Waivers
 
 A `.rules-waivers.json` at the root you check (`{ "path" }` in `:Rules check

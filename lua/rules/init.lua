@@ -212,6 +212,7 @@ function M.check_family(family_prefix, path)
   require("rules.report.quickfix").set(results)
   require("rules.report.buffer").open(results)
   warn_expired(expired)
+  require("rules.report.event").send("family", family_prefix, path, results)
   return results
 end
 
@@ -252,6 +253,7 @@ function M.run_gate(gate_name, path, diff_ref)
   require("rules.report.quickfix").set(results)
   require("rules.report.buffer").open(results)
   warn_expired(expired)
+  require("rules.report.event").send("gate", gate_name, path, results, diff_ref)
   return results
 end
 
