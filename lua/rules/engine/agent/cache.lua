@@ -11,6 +11,10 @@
 
 local M = {}
 
+--- `vim.fn.sha256` of Neovim 0.11 refuses the NUL between the parts (E976); `lib.nvim.fs.etag` hashes them, but to
+--- another sum. So only there: on 0.12 the key stays what it was, and the answers kept so far (paid for) are found.
+local sha256 = vim.fn.has("nvim-0.12") == 1 and vim.fn.sha256 or require("lib.nvim.fs.etag").sha256
+
 ---@class Rules.Agent.CacheEntry
 ---@field text string  the answer as received
 ---@field provider string
@@ -23,7 +27,7 @@ local M = {}
 ---@param model string|nil
 ---@return string key  64 hex characters
 function M.key(request, provider, model)
-  return vim.fn.sha256(table.concat({ request.system, request.prompt, provider, model or "" }, "\0"))
+  return sha256(table.concat({ request.system, request.prompt, provider, model or "" }, "\0"))
 end
 
 --- The folder the editor keeps answers in.

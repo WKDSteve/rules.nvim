@@ -139,6 +139,21 @@ describe("rules.engine.agent.cache", function()
     assert.are_not.equal(key, cache.key(req, "ollama", nil))
   end)
 
+  it("finds the answers an older version kept on Neovim 0.12", function()
+    if vim.fn.has("nvim-0.12") == 0 then
+      print("n/a  Neovim 0.11 could not make a key before, so it kept no answer")
+      return
+    end
+    local dir = tmp_dir()
+    -- printf 'S\0P\0ollama\0m' | sha256sum
+    local old = "e613f7b581d8dab42b58313cf6f55877ff7facf72bec0842f2cb2020fba2d83c"
+    local entry = { text = "kept", provider = "ollama", model = "m", date = "2026-10-22" }
+    vim.fn.writefile({ vim.json.encode(entry) }, dir .. "/" .. old .. ".json")
+
+    assert.are.equal(old, cache.key(req, "ollama", "m"))
+    assert.are.same(entry, cache.get(dir, cache.key(req, "ollama", "m")))
+  end)
+
   it("keeps an answer and gives it back", function()
     local dir = tmp_dir() .. "/cache"
     local key = cache.key(req, "ollama", "m")
