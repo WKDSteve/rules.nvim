@@ -259,21 +259,23 @@ local function absolute(path, base)
   return literal(vim.fn.fnamemodify(expanded, ":p"))
 end
 
----The folder of a `project` option. The working directory is a real folder, not something typed: it is taken as it is.
----@param path string
----@return string
-local function project_dir(path)
-  if path == vim.fn.getcwd() then
-    return literal(path)
-  end
-  return absolute(path)
-end
-
 ---@param path string
 ---@return boolean
 local function is_dir(path)
   local stat = (vim.uv or vim.loop).fs_stat(path)
   return stat ~= nil and stat.type == "directory"
+end
+
+---The folder of a `project` option. One that exists as it is written is that folder: the working directory, a target that
+---was found before, a path the shell expanded -- the check itself and the waivers read it that way too. Only what is no
+---folder as written is expanded.
+---@param path string
+---@return string
+local function project_dir(path)
+  if path:sub(1, 1) ~= "~" and is_dir(path) then
+    return literal(vim.fn.fnamemodify(path, ":p"))
+  end
+  return absolute(path)
 end
 
 ---Paths that differ only in case are one folder on Windows and (by default) on macOS.

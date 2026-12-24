@@ -443,6 +443,31 @@ describe("a folder that is really called $NAME", function()
     assert.are.equal(literal, list.target.path)
   end)
 
+  it("a checked folder that is not the working directory is read with its own settings file", function()
+    for dir, id in pairs({ [literal] = "DEP-01", [other] = "DEP-02" }) do
+      write(dir .. "/app/.rules.json", '{"rulesets": ["rs"], "gates": {"release": ["DEP"]}}')
+      write(dir .. "/app/rs/_rules/DEP/" .. id .. ".md", rule_text(id))
+    end
+    write(other .. "/app/.rules.json", '{"rulesets": ["rs"], "gates": {"other": ["DEP"]}}')
+    ---@param results Rules.Result[]
+    local function ids(results)
+      return vim.tbl_map(function(result)
+        return result.rule.id
+      end, results)
+    end
+    vim.uv.chdir(base)
+
+    for _, target in ipairs({ literal .. "/app", literal .. "/app/", "$" .. NAME .. "/app" }) do
+      local _, _, swept, err = rules.check_family_json("DEP", target)
+      assert.is_nil(err)
+      assert.are.same({ "DEP-01" }, ids(swept), target)
+      local _, _, gated, gate_err = rules.run_gate_json("release", target)
+      assert.is_nil(gate_err)
+      assert.are.same({ "DEP-01" }, ids(gated), target)
+      assert.are.equal(literal .. "/app", settings.resolve({ project = target }).project.dir)
+    end
+  end)
+
   -- ── the other direction ─────────────────────────────────────────────────────────
 
   it("a configured path is expanded, and exactly once", function()
@@ -466,6 +491,18 @@ describe("a folder that is really called $NAME", function()
     assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
     assert.is_true(exists(inner .. "/rs/_retired/DEP/DEP-01.md"))
     assert.are.same(before, tree(wrong))
+  end)
+
+  it("a typed project that is no folder as written is expanded, and exactly once", function()
+    local inner = base .. "/$" .. INNER
+    vim.fn.mkdir(inner, "p")
+    vim.fn.mkdir(base .. "/inner", "p")
+    vim.env[NAME], vim.env[INNER] = inner, "inner"
+    vim.uv.chdir(other)
+    assert.are.equal(inner, settings.resolve({ project = "$" .. NAME }).project.dir)
+    local home = (vim.uv.os_homedir():gsub("\\", "/"))
+    vim.fn.mkdir(other .. "/~", "p")
+    assert.are.equal(home, settings.resolve({ project = "~" }).project.dir)
   end)
 
   it("a configured vault is expanded, and exactly once", function()
