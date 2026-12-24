@@ -91,7 +91,9 @@ function M.start_diff(root, git_ref)
     local ok, obj = pcall(vim.system, vim.list_extend({ "git", "-C", root }, args), { text = true })
     return ok and obj or nil, not ok and tostring(obj) or nil
   end
-  local diff, diff_spawn_err = spawn({ "diff", "--name-only", "--relative", "-z", git_ref })
+  -- "--" ends the revisions: a value that is no ref but a path (`--diff=docs`) would else limit the diff to that
+  -- path and answer with an empty, successful list
+  local diff, diff_spawn_err = spawn({ "diff", "--name-only", "--relative", "-z", git_ref, "--" })
   local untracked = spawn({ "ls-files", "--others", "--exclude-standard", "-z" })
 
   return {

@@ -243,4 +243,14 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     assert.are.equal("pass", scoped[2].status)
     assert.are.equal("pass", scoped[3].status)
   end)
+
+  it("refuses a value that is a path and no ref, instead of an empty diff", function()
+    local dir = git_repo()
+    vim.fn.mkdir(dir .. "/docs", "p")
+
+    local changed, err = gate.diff_files(dir, "unchanged.lua")
+
+    assert.is_nil(changed)
+    assert.is_truthy(err:find("git diff failed", 1, true), err)
+  end)
 end)
