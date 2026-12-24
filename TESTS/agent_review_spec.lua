@@ -493,6 +493,22 @@ describe(":Rules review", function()
       vim.fn.getmousepos = nil
     end)
 
+    it("a click below the last line offers nothing, though the last line belongs to a proposal", function()
+      ask_family("DEP")
+      local buf = open()
+      local last = vim.api.nvim_buf_line_count(buf)
+      -- `getmousepos()` names the last line for a pointer anywhere below it
+      vim.fn.getmousepos = function()
+        return { winid = vim.api.nvim_get_current_win(), line = last, column = 1 }
+      end
+
+      assert.is_true(#captured_get_items({ line = last }) > 0)
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      assert.are.same({}, captured_get_items({}))
+      assert.are.equal(1, vim.api.nvim_win_get_cursor(0)[1])
+      vim.fn.getmousepos = nil
+    end)
+
     it("the menu's Accept item runs the exact same accept() as the key", function()
       ask_family("DEP")
       local buf = open()
