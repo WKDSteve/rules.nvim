@@ -261,7 +261,7 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
   local function answered(ends)
     local real = vim.system
     vim.system = function(argv)
-      local res = ends[argv[4]]
+      local res = ends[vim.tbl_contains(argv, "diff") and "diff" or "ls-files"]
       if res == false then
         error("ENOENT: git")
       end
