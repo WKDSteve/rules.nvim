@@ -6,6 +6,7 @@
 --- the fake verdict this plugin's whole concept exists to avoid. It gets a
 --- worklist entry instead, pointing back at its source file and line.
 
+local notify = require("rules.util.notify")
 local window = require("rules.report.window")
 
 local M = {}
@@ -16,7 +17,9 @@ local ICON = { critical = "🔴", recommended = "🟡", ["nice-to-have"] = "🟢
 --- Render a run's results as plain text lines.
 ---@param results Rules.Result[]
 ---@return string[] lines
+---@return table<integer, { result: Rules.Result, finding?: Rules.Finding }> owner  the failed rule or finding of a line
 function M.render(results)
+  local owner = {}
   local lines = { "rules.nvim report", "" }
   local manual = {}
 
@@ -45,8 +48,10 @@ function M.render(results)
       lines[#lines + 1] = ("%s %s -- check errored (%s)"):format(icon, res.rule.id, msg)
     else
       lines[#lines + 1] = ("%s %s -- %d finding(s)"):format(icon, res.rule.id, #res.findings)
+      owner[#lines] = { result = res }
       for _, f in ipairs(res.findings) do
         lines[#lines + 1] = ("      %s:%d: %s"):format(f.file, f.line, f.text)
+        owner[#lines] = { result = res, finding = f }
       end
     end
     local partial = res.partial_waiver
@@ -78,16 +83,33 @@ function M.render(results)
     lines[i] = (line:gsub("[\r\n]+", " "))
   end
 
-  return lines
+  return lines, owner
 end
 
 --- Open the report as a scratch buffer -- reuses a still-open report
 --- window if one exists (see `rules.report.window`), opens a new tab
---- otherwise.
+--- otherwise. `t` makes a task of the finding under the cursor, or of all findings on the line of a rule
+--- (`rules.report.task`); the last line says so where `:Tasks` exists.
 ---@param results Rules.Result[]
 ---@return nil
 function M.open(results)
-  window.open(M.render(results))
+  local lines, owner = M.render(results)
+  if next(owner) and vim.fn.exists(":Tasks") == 2 then
+    vim.list_extend(lines, { "", "t  make a task of the finding (or of the rule) under the cursor" })
+  end
+  window.open(lines, {
+    t = {
+      desc = "rules report: make a task of the finding under the cursor",
+      fn = function()
+        local at = owner[vim.api.nvim_win_get_cursor(0)[1]]
+        if at then
+          require("rules.report.task").create(at.result, at.finding)
+        else
+          notify.info("put the cursor on a finding or a failed rule")
+        end
+      end,
+    },
+  })
 end
 
 return M

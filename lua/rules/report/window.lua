@@ -32,8 +32,9 @@ end
 --- one is still open and still showing a report; opens a fresh tab
 --- otherwise.
 ---@param lines string[]
+---@param keys? table<string, { fn: fun(), desc: string }>  normal mode keys of this report; those of the one before are gone
 ---@return nil
-function M.open(lines)
+function M.open(lines, keys)
   local win = find_reusable_window()
   local buf
 
@@ -68,6 +69,15 @@ function M.open(lines)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].filetype = "rulesreport"
   vim.bo[buf].modifiable = false
+
+  -- The buffer is reused by the next report, which may be of another kind (`:Rules stats`): its keys go with it.
+  for _, lhs in ipairs(vim.b[buf].rules_report_keys or {}) do
+    pcall(vim.keymap.del, "n", lhs, { buffer = buf })
+  end
+  for lhs, key in pairs(keys or {}) do
+    vim.keymap.set("n", lhs, key.fn, { buffer = buf, nowait = true, silent = true, desc = key.desc })
+  end
+  vim.b[buf].rules_report_keys = vim.tbl_keys(keys or {})
 end
 
 return M

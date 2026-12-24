@@ -38,7 +38,7 @@ rule and adds a **warning** to the messages, and the form's question shows it be
 error that fails the vault's CI. The engine never pulls, commits or pushes. See [CONFIG.md](CONFIG.md#pull-before-you-make-a-rule).
 
 No default keymaps are bound (the form binds a few keys in its own buffer, see
-below). `--family=`, a gate's `<name>`, the `<id>` of `show`, `set`, `retire`
+below; so does the report, see [A task out of a finding](#a-task-out-of-a-finding)). `--family=`, a gate's `<name>`, the `<id>` of `show`, `set`, `retire`
 and `move`, `--by=`, `--after=`, `--before=`, the severities, `--ruleset=` and
 the places of `--to=` (the layouts, then the headings of one layout) all
 tab-complete against whatever is actually loaded/configured right now. The `<id>` of
@@ -53,6 +53,14 @@ parts, and the ids (retired ones too) and families **of the vault's rulesets**
 (the ones the command resolves a word in, not whatever `setup({ rulesets })`
 loads). The second word offers the parts only behind a ruleset: a rule id, a
 family or a part word alone takes none, and the command refuses one there.
+
+## A task out of a finding
+
+In the report of `:Rules check` and `:Rules gate`, `t` hands what is under the cursor to
+[tasks.nvim](https://github.com/WKDSteve/tasks.nvim) (optional): on a finding that one, on the line of a failed rule all its
+findings (the first 50 listed). The form of `:Tasks new` opens with the rule as the title, the finding quoted and its place as
+the reference; the task is made when you confirm it there (`<C-s>`). The area is the repository of the file, when your vault has
+one of that name. rules.nvim writes no task itself. Without tasks.nvim the key only says so.
 
 ## Finding rules in the vault
 

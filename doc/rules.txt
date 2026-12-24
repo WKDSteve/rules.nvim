@@ -115,7 +115,9 @@ COMMANDS                                                        *rules-commands*
     the quickfix list; a readable report opens in a tab, reusing a still-
     open report window instead of piling up a new one on every run. The
     report is a throwaway buffer: it is wiped once its tab is closed or its
-    window shows something else. With
+    window shows something else. In it, `t` on a finding opens the task form
+    of tasks.nvim (optional) filled in with it, on the line of a failed rule
+    with all its findings; nothing is made before you confirm the form. With
     --format=json, prints JSON instead and skips the quickfix list/buffer;
     never quits Neovim, so it is safe to run interactively. For a headless
     CI run with a real exit code, call
