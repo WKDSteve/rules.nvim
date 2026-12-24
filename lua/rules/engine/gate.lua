@@ -144,6 +144,30 @@ function M.diff_files(root, git_ref)
   return M.start_diff(root, git_ref).collect()
 end
 
+---@param path string
+---@return string
+local function absolute(path)
+  return (vim.fs.normalize(vim.fn.fnamemodify(path, ":p")):gsub("([^/:])/+$", "%1"))
+end
+
+--- The folders between `root` (not itself: a verdict about the whole repository belongs to no file) and each
+--- changed file.
+---@param root string
+---@param changed table<string, true>
+---@return table<string, true>
+local function folders_of(root, changed)
+  local top = absolute(root)
+  local folders = {}
+  for file in pairs(changed) do
+    local dir = vim.fs.dirname(file)
+    while #dir > #top + 1 and dir:sub(1, #top + 1) == top .. "/" and not folders[dir] do
+      folders[dir] = true
+      dir = vim.fs.dirname(dir)
+    end
+  end
+  return folders
+end
+
 --- Narrow a run's results to only the findings that touch a changed file.
 --- A rule whose findings are all outside the diff reports "pass" instead --
 --- deliberate: a diff-scoped review answers "did this change introduce a
@@ -153,14 +177,18 @@ end
 --- it a pass.
 ---@param results Rules.Result[]
 ---@param changed table<string, true>
+---@param root? string  the checked folder; with it, a finding about a folder below it counts as touched when a
+---   changed file lies in that folder (a `file_absent` on a directory the diff brought in)
 ---@return Rules.Result[]
-function M.scope_to_diff(results, changed)
+function M.scope_to_diff(results, changed, root)
+  local folders = root and folders_of(root, changed) or {}
   local scoped = {}
   for _, res in ipairs(results) do
     if res.status == "fail" then
       local kept = {}
       for _, f in ipairs(res.findings) do
-        if changed[vim.fs.normalize(vim.fn.fnamemodify(f.file, ":p"))] then
+        local path = absolute(f.file)
+        if changed[path] or folders[path] then
           kept[#kept + 1] = f
         end
       end

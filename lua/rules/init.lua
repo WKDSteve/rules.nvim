@@ -212,7 +212,7 @@ local function run_gate_results(gate_name, path, diff_ref)
     if not changed then
       return nil, err
     end
-    results = gate.scope_to_diff(results, changed)
+    results = gate.scope_to_diff(results, changed, root)
   end
 
   return results, nil, expired, loaded_res or res, families
