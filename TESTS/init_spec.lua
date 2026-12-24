@@ -218,3 +218,88 @@ describe("rules.stats", function()
     assert.are.same({}, stats.families)
   end)
 end)
+
+describe("a gate narrowed to a diff, with a git that is killed", function()
+  local real_path
+
+  after_each(function()
+    vim.env.PATH = real_path
+  end)
+  before_each(function()
+    real_path = vim.env.PATH
+  end)
+
+  ---A repository with a committed clean file `a.lua`, and a gate that fails on FORBIDDEN.
+  ---@return string dir
+  local function gated_repo()
+    local dir = tmp_dir()
+    write_file(dir, "a.md", {
+      "```rule",
+      'id = "SEC-01",',
+      'severity = "critical",',
+      'check = { type = "grep", pattern = "FORBIDDEN" },',
+      "```",
+    })
+    write_file(dir, "a.lua", { "local a = 1" })
+    write_file(dir, "z.lua", { "local z = 1" })
+    config.setup({ rulesets = { dir }, gates = { all = { "SEC" } } })
+    for _, args in ipairs({
+      { "init", "-q" },
+      { "config", "user.email", "test@test" },
+      { "config", "user.name", "test" },
+      { "add", "-A" },
+      { "commit", "-q", "-m", "base" },
+    }) do
+      vim.fn.system(vim.list_extend({ "git", "-C", dir }, args))
+      assert.are.equal(0, vim.v.shell_error)
+    end
+    write_file(dir, "a.lua", { "local a = 2" })
+    return dir
+  end
+
+  ---From now on `git <command>` names `a.lua` only and is killed (on PATH; a real process).
+  ---@param command string
+  local function kill_git(command)
+    local bin = tmp_dir()
+    write_file(bin, "git", {
+      "#!/bin/sh",
+      'case " $* " in',
+      ('  *" %s "*) printf "a.lua\\0"; kill -9 $$ ;;'):format(command),
+      "esac",
+      ('exec "%s" "$@"'):format(vim.fn.exepath("git")),
+    })
+    vim.uv.fs_chmod(bin .. "/git", 493)
+    vim.env.PATH = bin .. ":" .. vim.env.PATH
+  end
+
+  -- on Windows a process that is ended has an exit code
+  local posix_it = vim.fn.has("win32") == 0 and it or function() end
+
+  posix_it("half a git diff is an error of the run, never a pass", function()
+    local dir = gated_repo()
+    write_file(dir, "z.lua", { "local z = 'FORBIDDEN'" })
+    local _, control = rules.run_gate_json("all", dir, "HEAD")
+    assert.are.equal(1, control)
+
+    kill_git("diff")
+    local json, code, results, err = rules.run_gate_json("all", dir, "HEAD")
+
+    assert.is_nil(code)
+    assert.is_nil(json)
+    assert.is_nil(results)
+    assert.matches("git diff was ended by signal 9", err)
+  end)
+
+  posix_it("half a list of the new files is one too", function()
+    local dir = gated_repo()
+    write_file(dir, "new.lua", { "local n = 'FORBIDDEN'" })
+    local _, control = rules.run_gate_json("all", dir, "HEAD")
+    assert.are.equal(1, control)
+
+    kill_git("ls-files")
+    local _, code, _, err = rules.run_gate_json("all", dir, "HEAD")
+
+    assert.is_nil(code)
+    assert.matches("git ls%-files was ended by signal 9", err)
+  end)
+end)
