@@ -283,7 +283,7 @@ function M.run(opts)
     fail(settings_err, summary)
     return finish()
   end
-  local rules, load_errors = loader.load(res.rulesets)
+  local rules, load_errors = loader.load(res.folders, { resolved = true })
   for _, err in ipairs(load_errors) do
     notify.warn(err)
   end

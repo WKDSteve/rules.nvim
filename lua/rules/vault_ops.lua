@@ -103,7 +103,7 @@ function M.context(opts)
   end
   local dirs = vault.rulesets(opts)
   -- the paths as the engine spells them, and the name each goes by in a document (the folder name)
-  local paths, names = require("rules.contract").rulesets({ rulesets = dirs })
+  local paths, names = require("rules.contract").rulesets({ rulesets = dirs, resolved = { rulesets = true } })
   local rulesets = {}
   for _, path in ipairs(paths) do
     rulesets[#rulesets + 1] = { name = names[path], dir = path }
@@ -240,7 +240,7 @@ function M.view(ctx)
   for _, rs in ipairs(ctx.rulesets) do
     dirs[#dirs + 1] = rs.dir
   end
-  local view, err = require("rules.contract").view({ rulesets = dirs })
+  local view, err = require("rules.contract").view({ rulesets = dirs, resolved = { rulesets = true } })
   if not view then
     ctx.view_err = (err and err.message) or "the rulesets of the vault could not be read"
     return nil, ctx.view_err
@@ -448,7 +448,7 @@ end
 ---@param path string
 ---@return string
 local function norm(path)
-  return (vim.fs.normalize(path):gsub("(.)/+$", "%1"))
+  return (vim.fs.normalize(path, { expand_env = false }):gsub("(.)/+$", "%1"))
 end
 
 ---What the user typed after a missing folder, in one phrase.

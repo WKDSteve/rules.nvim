@@ -92,9 +92,11 @@ M.VAULT_WHERE = {
 ---@field project? string
 ---@field trust? string[]
 ---@field need_vault? boolean
+---@field resolved? { rulesets?: boolean, vault?: boolean }  these are finished paths (`folders`, `vault.root`)
 
 ---@class Rules.Settings.Entry
 ---@field path string      as in `rulesets`
+---@field folder string    the finished path, as in `folders`
 ---@field name string      the entry as it was written (`@vault/lua`), the folder name for a discovered one: no path
 ---@field origin "call"|"setup"|"project"|"vault"  the place that named it
 ---@field trusted boolean  whether its `lua_predicate` checks may run
@@ -107,10 +109,12 @@ M.VAULT_WHERE = {
 ---@field rulesets string[] every folder under `<root>/rulesets/`, sorted (empty when it does not exist)
 ---@field loaded string[]|nil  the rulesets the vault itself offers: the `rulesets` of its own `.rules.json`, else `rulesets`
 ---   (none when that file cannot be used)
+---@field folders string[]|nil  `loaded` as finished paths
 ---@field file_problem boolean  its own `.rules.json` cannot be used
 
 ---@class Rules.Settings
----@field rulesets string[]
+---@field rulesets string[]  as configured: `~` and variables are not expanded
+---@field folders string[]   the same as finished paths: absolute, expanded once. Whatever opens a ruleset takes these
 ---@field gates table<string, string[]>
 ---@field agent Rules.AgentOpts
 ---@field lua_predicates boolean
@@ -233,8 +237,16 @@ local function trim_slash(path)
   return path
 end
 
+---A finished path (one that nothing has to be expanded in) in one spelling: `/`-separated, `.` and `..` resolved. A
+---folder may really be called `$NAME`; reading the variable here would lead to another folder.
+---@param path string  absolute
+---@return string
+local function literal(path)
+  return trim_slash(vim.fs.normalize(path, { expand_env = false }))
+end
+
 ---An absolute, `/`-separated path. A relative one starts at `base` (the folder of the file that holds it), or at the
----working directory without one.
+---working directory without one. `~` and variables in `path` are expanded, once; `base` is taken as it is.
 ---@param path string
 ---@param base string|nil
 ---@return string
@@ -244,7 +256,17 @@ local function absolute(path, base)
   if base and not machine_path(path) then
     expanded = base .. "/" .. expanded
   end
-  return trim_slash(vim.fs.normalize(vim.fn.fnamemodify(expanded, ":p")))
+  return literal(vim.fn.fnamemodify(expanded, ":p"))
+end
+
+---The folder of a `project` option. The working directory is a real folder, not something typed: it is taken as it is.
+---@param path string
+---@return string
+local function project_dir(path)
+  if path == vim.fn.getcwd() then
+    return literal(path)
+  end
+  return absolute(path)
 end
 
 ---@param path string
@@ -345,6 +367,7 @@ end
 ---@field who string                  for messages
 ---@field file string|nil
 ---@field is_file boolean             lives in a file (a path of this machine in it is a warning)
+---@field resolved boolean|nil        its rulesets are finished paths
 
 ---@param res Rules.Settings
 ---@param read Rules.Config.File
@@ -389,7 +412,8 @@ local function vault_candidate(call, setup, project)
 end
 
 ---The `rulesets` of one layer as paths: `@vault/<name>` becomes `<vault>/rulesets/<name>`, a relative entry of a file
----starts at the folder of that file, an entry of `setup()` or a call is left as it is (the loader expands it).
+---starts at the folder of that file, an entry of `setup()` or a call is left as it is. `folders` has the finished path of
+---each: absolute, `~` and variables expanded once (not at all where the entry is made of real folder names).
 ---Which entry is meant, for a message that must carry no path: `@vault/<name>` and a relative entry as written, a path
 ---of this machine by its last segment.
 ---@param entry string
@@ -407,14 +431,17 @@ end
 ---@param entries string[]
 ---@return string[] paths
 ---@return string[] names  the entries as written, no path of this machine: one per path
+---@return string[] folders  the finished path of each
 local function expand_entries(res, layer, entries)
-  local out, names = {}, {}
+  local out, names, folders = {}, {}, {}
   local vault_ready = res.vault ~= nil and res.vault.exists
   ---@param path string
   ---@param entry string
-  local function add(path, entry)
+  ---@param folder string
+  local function add(path, entry, folder)
     out[#out + 1] = path
     names[#names + 1] = entry_name(entry)
+    folders[#folders + 1] = folder
   end
   for _, entry in ipairs(entries) do
     if entry == "@vault" or entry:sub(1, #M.VAULT_PREFIX) == M.VAULT_PREFIX then
@@ -433,28 +460,30 @@ local function expand_entries(res, layer, entries)
         local text = ("rulesets entry %q needs a vault, and none is found: %s"):format(entry, M.NO_VAULT_HINT)
         note(res.problems, layer.who, text, layer.file)
       else
-        add(res.vault.root .. "/" .. M.VAULT_SUBDIR .. "/" .. name, entry)
+        local path = res.vault.root .. "/" .. M.VAULT_SUBDIR .. "/" .. name
+        add(path, entry, literal(path))
       end
     elseif layer.is_file then
       local own = machine_path(entry)
       local path = own and entry or (layer.base .. "/" .. entry)
+      local folder = absolute(entry, layer.base)
       if own then
         local text = 'a rulesets entry is a path of this machine; use a path relative to the file, or "@vault/<name>"'
         if layer.name == "project" then
           text = text .. " (outside the project its lua_predicate checks do not run, see trust)"
         end
         note(res.warnings, layer.who, text, layer.file, (': "%s"'):format(entry), layer.name == "vault")
-      elseif layer.name == "project" and not key_within(path_key(absolute(path)), path_key(layer.base)) then
+      elseif layer.name == "project" and not key_within(path_key(folder), path_key(layer.base)) then
         local text = "a rulesets entry leaves the project folder; it is used, but its lua_predicate checks do not run,"
           .. " see trust"
         note(res.warnings, layer.who, text, layer.file, (': "%s"'):format(entry))
       end
-      add(path, entry)
+      add(path, entry, folder)
     else
-      add(entry, entry)
+      add(entry, entry, layer.resolved and literal(entry) or absolute(entry))
     end
   end
-  return out, names
+  return out, names, folders
 end
 
 ---The folders the user trusts: `trust` of a call and of `setup()`, and `$RULES_TRUST`; absolute.
@@ -496,17 +525,17 @@ end
 ---Whether a ruleset is trusted, and if not, who named it.
 ---@param res Rules.Settings
 ---@param origin "call"|"setup"|"project"|"vault"
----@param path string
+---@param folder string  the finished path
 ---@return boolean trusted
 ---@return string|nil why
-local function judge(res, origin, path)
+local function judge(res, origin, folder)
   if origin == "call" or origin == "setup" then
     return true, nil
   end
   if origin == "vault" and res.vault and res.vault.source ~= "project" then
     return true, nil
   end
-  local key = path_key(absolute(path))
+  local key = path_key(folder)
   for _, trusted in ipairs(res.trust) do
     if key_within(key, path_key(trusted)) then
       return true, nil
@@ -523,10 +552,14 @@ end
 ---@param origin "call"|"setup"|"project"|"vault"
 ---@param paths string[]
 ---@param names string[]
-local function add_entries(res, origin, paths, names)
+---@param folders string[]
+local function add_entries(res, origin, paths, names, folders)
   for i, path in ipairs(paths) do
-    local trusted, why = judge(res, origin, path)
-    res.entries[#res.entries + 1] = { path = path, name = names[i], origin = origin, trusted = trusted, why = why }
+    local folder = folders[i]
+    local trusted, why = judge(res, origin, folder)
+    res.entries[#res.entries + 1] =
+      { path = path, folder = folder, name = names[i], origin = origin, trusted = trusted, why = why }
+    res.folders[#res.folders + 1] = folder
   end
 end
 
@@ -538,7 +571,7 @@ function M.trust_check(res)
   local roots = {}
   for _, entry in ipairs(res.entries or {}) do
     if entry.trusted then
-      roots[#roots + 1] = path_key(absolute(entry.path))
+      roots[#roots + 1] = path_key(entry.folder or absolute(entry.path))
     end
   end
   ---@type table<string, boolean>
@@ -568,14 +601,17 @@ end
 ---@param opts? Rules.Settings.Opts
 ---  `project`: the root being checked; its `.rules.json` is read. Everything else is the `call` layer. `need_vault`: the
 ---  caller works on the vault itself (`:RulesVault`, health), so a vault that cannot be used is a problem even when
----  the rulesets are named elsewhere.
+---  the rulesets are named elsewhere. `resolved`: which of `rulesets` and `vault` are finished paths this module gave
+---  before; nothing in them is expanded a second time.
 ---@return Rules.Settings
 function M.resolve(opts)
   opts = opts or {}
+  local resolved = opts.resolved or {}
   local config = require("rules.config")
   ---@type Rules.Settings
   local res = {
     rulesets = {},
+    folders = {},
     entries = {},
     trust = {},
     gates = {},
@@ -606,7 +642,7 @@ function M.resolve(opts)
   res.trust = trust_paths(call, setup)
 
   if opts.project and opts.project ~= "" then
-    res.project = file_mod.read(absolute(opts.project), "project")
+    res.project = file_mod.read(project_dir(opts.project), "project")
     file_notes(res, res.project, "project " .. file_mod.NAME)
   end
   -- a refused file contributes nothing (and is reported as a problem)
@@ -617,7 +653,7 @@ function M.resolve(opts)
   local vault_notes = { problems = {}, warnings = {}, vault = nil }
   local raw, source, base = vault_candidate(call, setup, project_cfg)
   if raw and source then
-    local root = absolute(raw, base)
+    local root = source == "call" and resolved.vault and literal(raw) or absolute(raw, base)
     if source == "project" then
       note(
         res.warnings,
@@ -668,7 +704,7 @@ function M.resolve(opts)
 
   ---@type Rules.Settings.Layer[]
   local layers = {
-    { name = "call", values = call, who = "options", is_file = false },
+    { name = "call", values = call, who = "options", is_file = false, resolved = resolved.rulesets },
     { name = "setup", values = setup, who = "setup()", is_file = false },
     {
       name = "project",
@@ -693,19 +729,21 @@ function M.resolve(opts)
   -- what the vault itself offers: the list of its own file when it has one, else every folder under rulesets/; nothing
   -- when that file cannot be used (a broken list never turns into "every folder")
   local vault_ready = res.vault ~= nil and res.vault.exists
-  local loaded_names = {}
+  local loaded_names, loaded_folders = {}, {}
   if vault_ready and res.vault then
     local listed = layers[4].values.rulesets
     if res.vault.file_problem then
       res.vault.loaded = {}
     elseif listed then
-      res.vault.loaded, loaded_names = expand_entries(vault_notes, layers[4], listed)
+      res.vault.loaded, loaded_names, loaded_folders = expand_entries(vault_notes, layers[4], listed)
     else
       res.vault.loaded = vim.deepcopy(res.vault.rulesets)
       for _, folder in ipairs(res.vault.loaded) do
         loaded_names[#loaded_names + 1] = vim.fs.basename(folder)
+        loaded_folders[#loaded_folders + 1] = literal(folder)
       end
     end
+    res.vault.folders = loaded_folders
   end
 
   -- rulesets: the highest layer that names them; a vault without a list of its own offers every folder under rulesets/
@@ -722,14 +760,14 @@ function M.resolve(opts)
             .. ")"
           )
         res.rulesets = vim.deepcopy(res.vault.loaded)
-        add_entries(res, "vault", res.rulesets, loaded_names)
+        add_entries(res, "vault", res.rulesets, loaded_names, loaded_folders)
         break
       end
     elseif entries ~= nil then
       res.origin.rulesets = layer.name
-      local paths, names = expand_entries(res, layer, entries)
+      local paths, names, folders = expand_entries(res, layer, entries)
       res.rulesets = paths
-      add_entries(res, layer.name, paths, names)
+      add_entries(res, layer.name, paths, names, folders)
       break
     end
   end
@@ -779,6 +817,7 @@ end
 ---@param opts? { vault?: string, project?: string }
 ---@return string|nil path
 ---@return string|nil err
+---@return string|nil folder  the finished path: absolute, expanded once
 function M.resolve_entry(entry, opts)
   local res = M.resolve({ rulesets = { entry }, vault = opts and opts.vault, project = opts and opts.project })
   M.notify(res)
@@ -786,7 +825,7 @@ function M.resolve_entry(entry, opts)
   if err then
     return nil, err
   end
-  return res.rulesets[1], nil
+  return res.rulesets[1], nil, res.folders[1]
 end
 
 ---A line for a user who has no ruleset at all: how to get one. `nil` when there is something to load.

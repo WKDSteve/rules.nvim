@@ -710,11 +710,31 @@ local CASE_INSENSITIVE = require("lib.nvim.cross.platform.case_blind")()
 ---@param path string
 ---@return string
 local function path_key(path)
-  local key = vim.fs.normalize(path)
+  local key = vim.fs.normalize(path, { expand_env = false })
   if CASE_INSENSITIVE then
     key = key:find("[\128-\255]") and vim.fn.tolower(key) or key:lower()
   end
   return key
+end
+
+--- Every entry below `dir` that is no folder (a link is an entry, whatever it leads to), appended to `out`. Not
+--- `vim.fs.dir`: it puts the value of a variable in the place of a folder that is really called `$NAME`.
+---@param dir string
+---@param out string[]
+local function entries_below(dir, out)
+  local handle = vim.uv.fs_scandir(dir)
+  while handle do
+    local name, kind = vim.uv.fs_scandir_next(handle)
+    if not name then
+      return
+    end
+    local path = dir .. "/" .. name
+    if kind == "directory" then
+      entries_below(path, out)
+    else
+      out[#out + 1] = path
+    end
+  end
 end
 
 --- Did the generator write this text? The loader's own test (`parser.classify`), on the first line.
@@ -734,6 +754,7 @@ end
 ---@class Rules.CatalogOpts
 ---@field check? boolean  write nothing, say which documents are out of date
 ---@field adopt? boolean  overwrite an output that exists but is not a generated document (a hand-written one)
+---@field resolved? boolean  `root` is a finished path: a folder that is really called `$NAME` is that folder
 
 --- Make every document of the ruleset at `root`, or with `opts.check` only say
 --- which ones are not up to date. A document is written only when its content
@@ -750,7 +771,8 @@ end
 ---@return string[] errors  problems with the ruleset itself (it did not load cleanly)
 function M.build(root, opts)
   opts = opts or {}
-  local base = vim.fs.normalize(vim.fn.fnamemodify(expand_path(root), ":p")):gsub("/+$", "")
+  local start = opts.resolved and root or expand_path(root)
+  local base = vim.fs.normalize(vim.fn.fnamemodify(start, ":p"), { expand_env = false }):gsub("/+$", "")
   local results = {}
 
   -- one read and one classification per Markdown file, for the layouts, the files no output may replace, and the
@@ -775,7 +797,7 @@ function M.build(root, opts)
   end
   table.sort(layouts)
 
-  local rules, load_errors = loader.load({ base })
+  local rules, load_errors = loader.load({ base }, { resolved = true })
   local by_id = {}
   for _, rule in ipairs(rules) do
     by_id[rule.id] = rule
@@ -935,13 +957,7 @@ function M.build(root, opts)
     end
     local dir = base .. "/" .. folder
     local files = {}
-    if vim.fn.isdirectory(dir) == 1 then
-      for name, ftype in vim.fs.dir(dir, { depth = math.huge }) do
-        if ftype ~= "directory" then
-          files[#files + 1] = dir .. "/" .. name:gsub("\\", "/")
-        end
-      end
-    end
+    entries_below(dir, files)
     table.sort(files)
     for _, file in ipairs(files) do
       if not owned[path_key(file)] then

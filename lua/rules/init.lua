@@ -47,7 +47,7 @@ local function load(root)
   if hint and settings.first_hint() then
     notify.info(hint)
   end
-  local rules, errors = loader.load(res.rulesets)
+  local rules, errors = loader.load(res.folders, { resolved = true })
   for _, err in ipairs(errors) do
     notify.warn(err)
   end
@@ -372,32 +372,33 @@ function M.catalog(path, opts)
   local catalog = require("rules.engine.catalog")
   local roots, missing = {}, {}
   if path then
-    local resolved, resolve_err = settings.resolve_entry(path, { project = vim.fn.getcwd() })
+    local resolved, resolve_err, folder = settings.resolve_entry(path, { project = vim.fn.getcwd() })
     if not resolved then
       return {}, { resolve_err }, 1
     end
-    roots[1] = resolved
+    roots[1] = folder
   else
     local res, settings_err = settings_for()
     if settings_err then
       return {}, { settings_err }, 1
     end
     for _, entry in ipairs(res.entries) do
-      if vim.fn.isdirectory(require("lib.nvim.cross.fs.expand_path")(entry.path)) == 1 then
-        roots[#roots + 1] = entry.path
+      if vim.fn.isdirectory(entry.folder) == 1 then
+        roots[#roots + 1] = entry.folder
       else
         -- a configured ruleset that is gone is said, never dropped: the catalogs of the others would look complete
         missing[#missing + 1] = settings.not_a_folder_text(entry)
       end
     end
   end
+  local build_opts = vim.tbl_extend("force", opts, { resolved = true })
   local results, errors, code = {}, {}, 0
   for _, text in ipairs(missing) do
     errors[#errors + 1] = text
     code = 1
   end
   for _, root in ipairs(roots) do
-    local built, load_errors = catalog.build(root, opts)
+    local built, load_errors = catalog.build(root, build_opts)
     for _, result in ipairs(built) do
       results[#results + 1] = result
       if result.status == "stale" or result.status == "error" or #result.problems > 0 then

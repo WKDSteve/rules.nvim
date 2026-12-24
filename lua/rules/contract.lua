@@ -21,7 +21,6 @@
 local json = require("lib.nvim.json.canonical")
 local etag = require("lib.nvim.fs.etag")
 local errors = require("lib.nvim.contract.errors")
-local expand_path = require("lib.nvim.cross.fs.expand_path")
 local doc_mod = require("lib.nvim.contract.doc")
 
 local gaps = require("rules.engine.gaps")
@@ -86,6 +85,7 @@ M.doc = d
 ---@field vault? string                 the rules-vault; default `setup({ vault })`, `$RULES_VAULT`, then the project file
 ---@field project? string               the root whose `.rules.json` is read; no project, no project file
 ---@field trust? string[]              folders whose rulesets are trusted (`setup({ trust })`, `--trust`): see `rules.settings`
+---@field resolved? { rulesets?: boolean, vault?: boolean }  these are finished paths (`rules.settings` gave them)
 ---@field today? string                 the date waivers are judged against (`YYYY-MM-DD`); default today
 
 ---Paths that differ only in case are one folder on Windows and (by default) on macOS.
@@ -101,6 +101,7 @@ local function settings_of(opts)
     rulesets = opts and opts.rulesets,
     gates = opts and opts.gates,
     vault = opts and opts.vault,
+    resolved = opts and opts.resolved,
     project = opts and opts.project,
     trust = opts and opts.trust,
   })
@@ -156,14 +157,13 @@ end
 ---@return string|nil err  a settings file that cannot be used, a vault that is no folder: no path of this machine in it
 local function ruleset_paths(opts)
   local res = settings_of(opts)
-  local given = res.rulesets
   local out, seen = {}, {}
-  for _, path in ipairs(given) do
-    local expanded = (vim.fs.normalize(vim.fn.fnamemodify(expand_path(path), ":p")):gsub("/+$", ""))
+  for _, path in ipairs(res.folders) do
+    local expanded = (path:gsub("/+$", ""))
     -- the real path unifies spellings the string cannot (8.3 short names on Windows, links); a path that does not
     -- exist (yet) keeps its own spelling
     local real = vim.uv.fs_realpath(expanded)
-    local key = real and vim.fs.normalize(real):gsub("/+$", "") or expanded
+    local key = real and vim.fs.normalize(real, { expand_env = false }):gsub("/+$", "") or expanded
     if CASE_INSENSITIVE then
       key = vim.fn.tolower(key)
     end
@@ -225,7 +225,7 @@ end
 ---@param file string
 ---@return string
 local function display_path(paths, names, file)
-  local normal = vim.fs.normalize(vim.fn.fnamemodify(file, ":p"))
+  local normal = vim.fs.normalize(vim.fn.fnamemodify(file, ":p"), { expand_env = false })
   local best, best_len = nil, -1
   for _, root in ipairs(paths) do
     local rel = d.relative(root, normal)
@@ -354,7 +354,7 @@ end
 local function retired_of(paths, names)
   local out = {}
   for _, root in ipairs(paths) do
-    for _, found in ipairs(loader.retired(root)) do
+    for _, found in ipairs(loader.retired(root, { resolved = true })) do
       local source = display_path({ root }, names, found.file)
       local entry = { id = found.id, family = parser.family_of(found.id), source = source }
       local bytes = read_bytes(found.file) or ""
@@ -380,7 +380,7 @@ end
 ---@return Rules.Contract.View
 local function build_view(paths)
   local names = root_names(paths)
-  local parsed, load_errors = loader.load(paths)
+  local parsed, load_errors = loader.load(paths, { resolved = true })
 
   ---@type table<string, { etag: string, count: integer, one_file: boolean }>
   local by_file = {}
@@ -861,7 +861,7 @@ function M.locate(id, opts)
   if not file then
     return nil, errors.fail("not_found", ("no rule with the id %s"):format(id))
   end
-  local normal = vim.fs.normalize(vim.fn.fnamemodify(file, ":p"))
+  local normal = vim.fs.normalize(vim.fn.fnamemodify(file, ":p"), { expand_env = false })
   local root, root_len = nil, -1
   for _, candidate in ipairs(view.paths) do
     local inside = d.relative(candidate, normal) ~= nil or normal:lower() == candidate:lower()
