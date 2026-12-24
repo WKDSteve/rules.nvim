@@ -306,6 +306,28 @@ told, and both are taken. A retired file that does not read (empty, no frontmatt
 an `id`, merge-conflict markers) is a load error as well; a `README.md` or a file that is
 not `.md` in `_retired/` is none.
 
+### Files of a rule
+
+A screenshot, a video or a document that backs a rule lies in `assets/` of its ruleset:
+
+```text
+<ruleset>/assets/videos/        --kind=video
+<ruleset>/assets/images/        --kind=image
+<ruleset>/assets/screenshots/   --kind=screenshot
+<ruleset>/assets/               without a kind
+```
+
+`rules attach <ID> <file> [--name=<name>] [--kind=…]` copies a file there as `<ID>-<name>` and prints the Markdown link
+for the text of the rule, for example `![DEP-06-crash.png](../assets/screenshots/DEP-06-crash.png)`. It does not change
+the rule: put the link where it belongs.
+
+- The link is relative to the generated document that shows the rule (`regeln/X.md`), like every other relative link in
+  the text of a rule. Seen from `_rules/<FAMILY>/<ID>.md` it leads nowhere.
+- A name takes letters, digits, `_`, `.` and `-` (a blank becomes `-`). A file that is there already is never replaced.
+- A `.md` file is refused: the loader reads every Markdown file of a ruleset, so rule blocks in it would count as rules.
+- There is no limit on the size, but over 100 MB the command warns: GitHub refuses a push with such a file.
+- A retired rule leaves its files where they are; its id is never given again.
+
 ### Gaps in the numbering
 
 An id is `<FAMILY>-<NUMBER>`. When a family has `DEP-01` and `DEP-03` and nothing

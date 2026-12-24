@@ -1,4 +1,4 @@
--- scripts/rules.lua -- the headless command line of `rules-export/1` (read only).
+-- scripts/rules.lua -- the headless command line of `rules-export/1`.
 --
 --   nvim --headless -u NONE -i NONE -n -l scripts/rules.lua call <method> [--params=<json>|-] [OPTIONS]
 --   nvim --headless -u NONE -i NONE -n -l scripts/rules.lua list --format=json [--family=F] [--severity=S]
@@ -18,6 +18,9 @@
 --        from); not a document, since no document carries a path of this machine. Exit 1 for an id nobody holds.
 -- intent `intent <file|-> [--family=F] [--severity=S] [--yes]`: an intent `wkd-intent/1` (docs/CONTRACT.md "Intents");
 --        `rules.show` prints the rule document, `rules.new` is a dry run (`would_create`) unless `--yes` saves it.
+-- attach `attach [--] <id> <file> [--name=N] [--kind=video|image|screenshot]`: copy a file to `assets/` of the ruleset of
+--        the rule (`rules.attach`) and print one line, tab-separated: `attached`, the id, the copy inside the ruleset,
+--        the Markdown link for the text of the rule. The rule is not changed. Exit 1 when nothing was attached.
 -- list   `rules.list` with the parameters as flags; `--format=json` is the only format.
 --
 -- Exit code: 0 an answer, 1 an error document (also on stdout), 2 wrong usage or no lib.nvim.
@@ -63,6 +66,7 @@ vim.opt.rtp:append(vim.fn.escape(lib, ","))
 local function usage()
   io.stderr:write(
     "usage: rules.lua call <method> [--params=<json>|-] | locate [--] <id> | "
+      .. "attach [--] <id> <file> [--name=NAME] [--kind=video|image|screenshot] | "
       .. "intent <file|-> [--family=F] [--severity=S] [--yes] | list --format=json [--family=F] [--severity=S] "
       .. "[--limit=N] [--offset=N]   (options: --ruleset=PATH --gate=NAME=FAM,FAM --vault=DIR --project=DIR --trust=DIR)\n"
   )
@@ -70,7 +74,7 @@ local function usage()
 end
 
 local command = _G.arg[1]
-if command ~= "call" and command ~= "list" and command ~= "locate" and command ~= "intent" then
+if command ~= "call" and command ~= "list" and command ~= "locate" and command ~= "intent" and command ~= "attach" then
   usage()
 end
 
@@ -87,6 +91,8 @@ local KNOWN = {
   project = "value",
   trust = "value",
   yes = "switch",
+  name = "value",
+  kind = "value",
 }
 local flags, rulesets, gates, trust, positional = {}, {}, {}, {}, {}
 local flags_done = false
@@ -115,6 +121,10 @@ for i = 2, #_G.arg do
   else
     positional[#positional + 1] = a
   end
+end
+
+if (flags.name or flags.kind) and command ~= "attach" then
+  usage()
 end
 
 local env = require("rules.env")
@@ -146,6 +156,24 @@ if command == "locate" then
     os.exit(1)
   end
   io.stdout:write(found.file, "\n", found.root or "", "\n")
+  io.stdout:flush()
+  os.exit(0)
+end
+
+if command == "attach" then
+  if #positional ~= 2 then
+    usage()
+  end
+  local attached, err =
+    require("rules.attach").attach(positional[1], positional[2], { name = flags.name, kind = flags.kind }, opts)
+  if not attached then
+    io.stderr:write("error: ", tostring(err), "\n")
+    os.exit(1)
+  end
+  io.stdout:write(("attached\t%s\t%s\t%s\n"):format(attached.id, attached.rel, attached.link))
+  if attached.warning then
+    io.stderr:write("warning: ", attached.warning, "\n")
+  end
   io.stdout:flush()
   os.exit(0)
 end

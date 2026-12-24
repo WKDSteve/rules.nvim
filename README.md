@@ -248,12 +248,14 @@ reads `$RULES_RULESETS`, `$RULES_VAULT`, `$RULES_PROJECT` and `$RULES_TRUST`. Ne
 ## Command line
 
 `scripts/rules.lua` answers the same contract in a terminal (`call`, `list`, `locate`, `intent`; see the head of the
-script). Put the `bin/` folder of the checkout on your `PATH` and call it as `rules`: `bin/rules` for POSIX shells and
-Git Bash, `bin/rules.cmd` for PowerShell and cmd.
+script), and `attach` puts a file beside a rule ([Files of a rule](docs/RULESET-FORMAT.md#files-of-a-rule)). Put the
+`bin/` folder of the checkout on your `PATH` and call it as `rules`: `bin/rules` for POSIX shells and Git Bash,
+`bin/rules.cmd` for PowerShell and cmd.
 
 ```sh
 rules list --format=json --family=DEP
 rules locate DEP-06
+rules attach DEP-06 ~/Pictures/crash.png --kind=screenshot
 ```
 
 The exit code is the script's (0 an answer, 1 an error document, 2 wrong usage); without `nvim` on the `PATH`, or a
