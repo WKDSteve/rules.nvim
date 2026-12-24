@@ -209,6 +209,18 @@ describe("rules.engine.waivers.load_entries: the object form", function()
     end)
   end
 
+  it("refuses a broken glob, on every Neovim, instead of a waiver that matches nothing", function()
+    for _, name in ipairs({ "[ab", "ab]", "{a,b", "a}", "{a}", "{}", "a**", "***", "[z-a]" }) do
+      local path = "src/" .. name
+      assert.are.equal("a path is not a valid glob", waivers.path_error(path), path)
+      local dir = tmp_dir()
+      put(dir, vim.json.encode({ ["DEP-01"] = { reason = "r", paths = { path } } }))
+      local entries, err = waivers.load_entries(dir)
+      assert.are.same({}, entries)
+      assert.matches("not a valid glob", err)
+    end
+  end)
+
   it("counts the limits in characters, as the messages and the docs say, not in bytes", function()
     local a_umlaut = vim.fn.nr2char(228) -- two bytes, one character
     -- a reason of 300 letters is 600 bytes; the cap is 500 characters
@@ -357,6 +369,14 @@ describe("rules.engine.waivers.path_matches", function()
     assert.is_true(waivers.path_matches({ "pages/[id].tsx" }, "pages/i.tsx"))
     assert.is_false(waivers.path_matches({ "pages/[id].tsx" }, "pages/x.tsx"))
     assert.is_false(waivers.path_matches({ "pages/[id].tsx" }, "pages/[id].tsxx"))
+  end)
+
+  it("knows single characters, their negation and wildcards in braces (vim.glob of Neovim 0.11 does not)", function()
+    assert.is_true(waivers.path_matches({ "src/[ab].lua" }, "src/a.lua"))
+    assert.is_false(waivers.path_matches({ "src/[!a].lua" }, "src/a.lua"))
+    assert.is_true(waivers.path_matches({ "src/[!a].lua" }, "src/b.lua"))
+    assert.is_true(waivers.path_matches({ "{lua/*,docs}/x.md" }, "lua/deep/x.md"))
+    assert.is_true(waivers.path_matches({ "{a,{b,c}}.md" }, "c.md"))
   end)
 
   it("a name with glob characters keeps a finding in that file waived, in a run", function()

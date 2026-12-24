@@ -182,7 +182,7 @@ A file is one JSON object. Its keys are rule ids, its values one of two forms th
 - **`paths`** limit the waiver to findings in those places: a non-empty list (at most 50) of files, folders or globs,
   relative to the project root, written with `/`, no `..`, no absolute path, no `~`. A plain name is that file or
   the folder with that name (and everything under it, `src/legacy` or `src/legacy/`); a glob (`*` inside one folder,
-  `**` across folders, `?`, `[ab]`, `{a,b}`; `vim.glob`) must match the whole path, or a folder above the file.
+  `**` across folders, `?`, `[ab]`, `[!a-z]`, `{a,b}`; the same on Neovim 0.11 and 0.12) must match the whole path, or a folder above the file.
   A name that has glob characters is also taken as the name it is: `pages/[id].tsx` (a dynamic route) waives the
   file of that name, and still matches `pages/i.tsx` and `pages/d.tsx` as the glob it looks like. (A name that is no
   valid glob at all, like `a/{x}.ts`, is refused when the file is read: the engine does not guess.)
