@@ -253,4 +253,49 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     assert.is_nil(changed)
     assert.is_truthy(err:find("git diff failed", 1, true), err)
   end)
+
+  ---What `diff_files` says when git ends as given.
+  ---@param ends table<string, table|false> by git command; false: git does not even start
+  ---@return table<string, true>|nil changed
+  ---@return string|nil err
+  local function answered(ends)
+    local real = vim.system
+    vim.system = function(argv)
+      local res = ends[argv[4]]
+      if res == false then
+        error("ENOENT: git")
+      end
+      return {
+        kill = function() end,
+        wait = function()
+          return vim.tbl_extend("keep", res or {}, { code = 0, signal = 0, stdout = "a.lua\0", stderr = "" })
+        end,
+      }
+    end
+    local ok, changed, err = pcall(gate.diff_files, tmp_dir(), "HEAD")
+    vim.system = real
+    assert(ok, changed)
+    return changed, err
+  end
+
+  it("calls a git that was too slow too slow, not ended by a signal", function()
+    for _, cmd in ipairs({ "diff", "ls-files" }) do
+      local changed, err = answered({ [cmd] = { code = 124, signal = 9 } })
+      assert.is_nil(changed)
+      assert.matches("git " .. vim.pesc(cmd) .. " did not end within 10 s", err)
+      assert.is_nil(err:find("signal", 1, true), err)
+    end
+  end)
+
+  it("says so when the new files cannot be listed", function()
+    local changed, err = answered({ ["ls-files"] = { code = 128, stdout = "", stderr = "fatal: index file corrupt\n" } })
+    assert.is_nil(changed)
+    assert.equals("git ls-files failed: fatal: index file corrupt: the new files are not known", err)
+
+    changed, err = answered({ ["ls-files"] = false })
+    assert.is_nil(changed)
+    assert.matches("^git ls%-files failed: .*ENOENT.*the new files are not known$", err)
+
+    assert.is_nil(select(2, answered({})))
+  end)
 end)

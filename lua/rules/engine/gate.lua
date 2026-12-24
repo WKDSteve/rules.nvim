@@ -70,10 +70,23 @@ local function add_paths(root, out, into)
   end
 end
 
+---Why git's list is not the whole one, nil when it is. A git a signal ended has `code` 0 and a list that stops
+---halfway: scoped to that, a finding in a file it did not get to would turn into a pass.
+---@param what string  "git diff", "git ls-files"
 ---@param res vim.SystemCompleted
----@return boolean
-local function was_killed(res)
-  return (res.signal or 0) ~= 0
+---@return string|nil
+local function incomplete(what, res)
+  -- `:wait(ms)` kills a git that is too slow, so that one carries a signal, too
+  if res.code == 124 and (res.signal or 0) ~= 0 then
+    return ("%s did not end within %d s"):format(what, GIT_WAIT_MS / 1000)
+  end
+  if (res.signal or 0) ~= 0 then
+    return ("%s was ended by signal %d"):format(what, res.signal)
+  end
+  if res.code ~= 0 then
+    return ("%s failed: %s"):format(what, vim.trim((res.stderr or "") .. (res.stdout or "")))
+  end
+  return nil
 end
 
 --- Start the two git calls behind `diff_files` WITHOUT waiting: they run in
@@ -94,7 +107,7 @@ function M.start_diff(root, git_ref)
   -- "--" ends the revisions: a value that is no ref but a path (`--diff=docs`) would else limit the diff to that
   -- path and answer with an empty, successful list
   local diff, diff_spawn_err = spawn({ "diff", "--name-only", "--relative", "-z", git_ref, "--" })
-  local untracked = spawn({ "ls-files", "--others", "--exclude-standard", "-z" })
+  local untracked, untracked_spawn_err = spawn({ "ls-files", "--others", "--exclude-standard", "-z" })
 
   return {
     collect = function()
@@ -105,29 +118,25 @@ function M.start_diff(root, git_ref)
         return nil, "git diff failed: " .. diff_spawn_err
       end
       local res = diff:wait(GIT_WAIT_MS)
-      -- a git a signal ended has `code` 0 and a list that stops halfway: scoped to that, a finding
-      -- in a file it did not get to would turn into a pass
-      if res.code ~= 0 or was_killed(res) then
+      local why = incomplete("git diff", res)
+      if why then
         if untracked then
           untracked:kill(9)
         end
-        if was_killed(res) then
-          return nil, ("git diff was ended by signal %d: the changed files are not known"):format(res.signal)
-        end
-        return nil, "git diff failed: " .. vim.trim((res.stderr or "") .. (res.stdout or ""))
+        return nil, why .. ((res.signal or 0) ~= 0 and ": the changed files are not known" or "")
       end
       local changed = {}
       add_paths(root, res.stdout or "", changed)
-      -- Best-effort: if this fails for some reason, still scope to the tracked
-      -- diff above rather than failing the whole gate over untracked-file detection.
-      -- Not when it was cut off: new files are missing then, and nobody would know.
-      local ures = untracked and untracked:wait(GIT_WAIT_MS)
-      if ures and was_killed(ures) then
-        return nil, ("git ls-files was ended by signal %d: the new files are not known"):format(ures.signal)
+      -- Without this list the findings in new files would count as outside the diff, that is as passed.
+      if not untracked then
+        return nil, ("git ls-files failed: %s: the new files are not known"):format(untracked_spawn_err)
       end
-      if ures and ures.code == 0 then
-        add_paths(root, ures.stdout or "", changed)
+      local ures = untracked:wait(GIT_WAIT_MS)
+      why = incomplete("git ls-files", ures)
+      if why then
+        return nil, why .. ": the new files are not known"
       end
+      add_paths(root, ures.stdout or "", changed)
       return changed, nil
     end,
   }
