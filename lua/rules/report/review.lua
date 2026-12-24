@@ -114,10 +114,8 @@ local function head_commit(root)
   if not unsure then
     return head and head.sha or nil
   end
-  local ok, done = pcall(function()
-    return vim.system({ "git", "-C", root, "rev-parse", "HEAD" }, { text = true }):wait(3000)
-  end)
-  local sha = ok and done.code == 0 and vim.trim(done.stdout or "") or nil
+  local done = require("lib.nvim.git").run({ "rev-parse", "HEAD" }, { dir = root, timeout_ms = 3000 })
+  local sha = done.ok and vim.trim(done.stdout or "") or nil
   return sha and sha:match("^%x+$") and sha or nil
 end
 

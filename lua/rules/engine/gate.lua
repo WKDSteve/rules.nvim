@@ -12,6 +12,9 @@
 --- ships no bundled rules.
 
 local runner = require("rules.engine.runner")
+-- Which switches keep a reading git from starting a program the repository's own configuration names; a lib.nvim
+-- without it leaves the command as it is.
+local has_safe, safe = pcall(require, "lib.nvim.git.safe")
 
 local M = {}
 
@@ -101,7 +104,11 @@ end
 ---@return { collect: fun(): table<string, true>|nil, string|nil }
 function M.start_diff(root, git_ref)
   local function spawn(args)
-    local ok, obj = pcall(vim.system, vim.list_extend({ "git", "-C", root }, args), { text = true })
+    args = vim.list_extend({ "-C", root }, args)
+    if has_safe then
+      args = safe.args("read", args)
+    end
+    local ok, obj = pcall(vim.system, vim.list_extend({ "git" }, args), { text = true })
     return ok and obj or nil, not ok and tostring(obj) or nil
   end
   -- "--" ends the revisions: a value that is no ref but a path (`--diff=docs`) would else limit the diff to that
