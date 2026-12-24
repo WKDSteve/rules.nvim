@@ -209,3 +209,151 @@ describe("rules attach on the command line", function()
     assert.are.equal(2, run({ "locate", "DEP-01", "--kind=image" }).code)
   end)
 end)
+
+describe("rules-ops/1 attach", function()
+  local ops = require("rules.ops")
+  local api = require("rules.api")
+
+  ---The ruleset of `setup` and a folder of uploads with one file in it.
+  local function with_uploads()
+    local root, _, copts, base = setup()
+    local dir = base .. "/uploads"
+    write_raw(dir .. "/u-1", "\137PNG\r\n\26\n\0upload")
+    return root, dir, copts, base
+  end
+
+  ---@param dir string|nil
+  ---@param copts table
+  ---@param op table
+  ---@param dry? boolean
+  ---@return table entry
+  local function run(dir, copts, op, dry)
+    local doc, err = ops.run(
+      { ops = { op }, dry_run = dry or false, upload_dir = dir },
+      { rulesets = copts.rulesets, today = "2026-01-01" }
+    )
+    assert(doc, vim.inspect(err))
+    return doc.results[1]
+  end
+
+  it("copies the upload to the files of the rule and answers the link, the rule untouched", function()
+    local root, dir, copts = with_uploads()
+    local before = read_raw(root .. "/_rules/DEP/DEP-01.md")
+    local entry = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-1", name = "crash.png", kind = "screenshot" })
+    assert.is_true(entry.ok, vim.inspect(entry))
+    assert.are.equal("attached", entry.outcome)
+    assert.are.equal("assets/screenshots/DEP-01-crash.png", entry.attached.file)
+    assert.are.equal("![DEP-01-crash.png](../assets/screenshots/DEP-01-crash.png)", entry.attached.link)
+    assert.are.same({}, entry.changed_ids)
+    assert.is_nil(entry.inverse)
+    assert.are.equal(read_raw(dir .. "/u-1"), read_raw(root .. "/" .. entry.attached.file))
+    assert.are.equal(before, read_raw(root .. "/_rules/DEP/DEP-01.md"))
+    -- the upload is the caller's: it stays where it was
+    assert.is_truthy(vim.uv.fs_stat(dir .. "/u-1"))
+  end)
+
+  it("says in a dry run what it would do and makes nothing", function()
+    local root, dir, copts = with_uploads()
+    local entry = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-1", name = "a.png", kind = "image" }, true)
+    assert.is_true(entry.ok, vim.inspect(entry))
+    assert.are.equal("would_attach", entry.outcome)
+    assert.are.equal("assets/images/DEP-01-a.png", entry.attached.file)
+    assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
+  end)
+
+  it("never replaces a file: a second one of the name is a conflict that names it, also in a dry run", function()
+    local root, dir, copts = with_uploads()
+    local op = { op = "attach", id = "DEP-01", upload = "u-1", name = "a.png" }
+    assert.is_true(run(dir, copts, op).ok)
+    write_raw(dir .. "/u-2", "other bytes")
+    for _, dry in ipairs({ false, true }) do
+      local again = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-2", name = "a.png" }, dry)
+      assert.is_false(again.ok)
+      assert.are.equal("conflict", again.error.code)
+      assert.are.equal("assets/DEP-01-a.png", again.error.details.file)
+    end
+    assert.are.equal(read_raw(dir .. "/u-1"), read_raw(root .. "/assets/DEP-01-a.png"))
+  end)
+
+  it("takes a file only from the folder its caller named, by a plain name", function()
+    local root, dir, copts, base = with_uploads()
+    write_raw(base .. "/secret.png", "not for a rule")
+    local none = run(nil, copts, { op = "attach", id = "DEP-01", upload = "u-1", name = "a.png" })
+    assert.are.equal("invalid_argument", none.error.code)
+    for _, upload in ipairs({ "../secret.png", "..", ".", "", "sub/u-1", "sub\\u-1", "C:u-1", base .. "/secret.png" }) do
+      local entry = run(dir, copts, { op = "attach", id = "DEP-01", upload = upload, name = "a.png" })
+      assert.is_false(entry.ok, upload)
+      assert.are.equal("invalid_argument", entry.error.code, upload)
+    end
+    local missing = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-9", name = "a.png" })
+    assert.are.equal("not_found", missing.error.code)
+    assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
+  end)
+
+  it("does not follow a link in the folder of uploads", function()
+    local root, dir, copts, base = with_uploads()
+    vim.fn.mkdir(base .. "/elsewhere", "p")
+    write_raw(base .. "/elsewhere/secret.png", "not for a rule")
+    -- a junction needs no rights on Windows; elsewhere the flag is ignored
+    assert(vim.uv.fs_symlink(base .. "/elsewhere", dir .. "/u-dir", { junction = true }))
+    local folder = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-dir", name = "a.png" })
+    assert.are.equal("forbidden", folder.error.code)
+    assert(vim.uv.fs_unlink(dir .. "/u-dir") or vim.uv.fs_rmdir(dir .. "/u-dir"))
+    if vim.uv.fs_symlink(base .. "/elsewhere/secret.png", dir .. "/u-link") then
+      local link = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-link", name = "a.png" })
+      assert.are.equal("forbidden", link.error.code)
+      assert(vim.uv.fs_unlink(dir .. "/u-link"))
+    end
+    assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
+  end)
+
+  it("takes the folder of uploads when it is reached through a link itself", function()
+    local root, dir, copts, base = with_uploads()
+    assert(vim.uv.fs_symlink(dir, base .. "/through", { junction = true }))
+    local entry = run(base .. "/through", copts, { op = "attach", id = "DEP-01", upload = "u-1", name = "a.png" })
+    assert.is_true(entry.ok, vim.inspect(entry))
+    assert.is_truthy(vim.uv.fs_stat(root .. "/assets/DEP-01-a.png"))
+    assert(vim.uv.fs_unlink(base .. "/through") or vim.uv.fs_rmdir(base .. "/through"))
+  end)
+
+  it("refuses what rules attach refuses, without the hints of the command line and without a path", function()
+    local root, dir, copts, base = with_uploads()
+    local cases = {
+      { { name = "notes.md" }, "invalid_argument" },
+      { { name = "con.png" }, "invalid_argument" },
+      { { name = "a.png." }, "invalid_argument" },
+      { { name = "a:b.png" }, "invalid_argument" },
+      { { name = "a.png", kind = "audio" }, "invalid_argument" },
+      { { name = "a.png", id = "DEP-99" }, "not_found" },
+      { {}, "invalid_argument" },
+    }
+    for _, case in ipairs(cases) do
+      local op = vim.tbl_extend("force", { op = "attach", id = "DEP-01", upload = "u-1" }, case[1])
+      local entry = run(dir, copts, op)
+      assert.is_false(entry.ok, vim.inspect(case))
+      assert.are.equal(case[2], entry.error.code, vim.inspect(entry.error))
+      assert.is_nil(entry.error.message:find("--name", 1, true), entry.error.message)
+      assert.is_nil(entry.error.message:find(base, 1, true), entry.error.message)
+    end
+    assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
+  end)
+
+  it("takes the folder as a field of the request only, and only an absolute one", function()
+    local _, dir, copts = with_uploads()
+    local op = { op = "attach", id = "DEP-01", upload = "u-1", name = "a.png" }
+    local doc, err = ops.run({ ops = { op }, upload_dir = "uploads" }, { rulesets = copts.rulesets })
+    assert.is_nil(doc)
+    assert.are.equal("invalid_argument", err.code)
+    -- an operation cannot name the folder itself
+    local text, code = api.call(
+      "ops",
+      { ops = { vim.tbl_extend("force", { upload_dir = dir }, op) } },
+      { rulesets = copts.rulesets }
+    )
+    assert.are.equal("invalid_argument", code, text)
+    -- the door of the contract takes the field
+    local ok_text, ok_code = api.call("ops", { ops = { op }, upload_dir = dir }, { rulesets = copts.rulesets })
+    assert.is_nil(ok_code, ok_text)
+    assert.is_true(vim.json.decode(ok_text).results[1].ok)
+  end)
+end)

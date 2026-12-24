@@ -26,6 +26,13 @@
 ---    a rule, within a layout or to another one; the rule's file is not touched. `inverse`: `move` back. A
 ---    `{{brief ID}}` line is not moved: a layout that has one refuses a `{{rule ID}}` of that rule, naming the line.
 ---
+---  - `attach` { id, upload, name, kind? } copies a file to the files of a rule (`rules.attach`: `assets/`, or the folder
+---    of the kind below it) and answers `attached = { file, link }`; the rule is not changed, the caller puts the link
+---    into its text with `set`. `upload` is the plain name of a file in `upload_dir`, a field of the REQUEST that only
+---    the program that runs the engine sets (the hub, a folder of its own): the engine takes no other path, and checks
+---    after resolving every link that the file lies in that folder. A file that is there already is a `conflict`,
+---    never replaced. No `inverse`: no operation deletes a file.
+---
 ---  - `waive` { id, reason, expires?, paths?, project?, if_match? }, `renew` { id, expires | no_expiry, reason?, project?,
 ---    if_match? } and `remove` { id, project?, if_match? } write the `.rules-waivers.json` of a PROJECT, not a ruleset
 ---    (`rules.waiver_ops`: the project, the lock of the file, the inverse).
@@ -92,6 +99,7 @@ end
 ---@field names table<string, string>
 ---@field opts Rules.Contract.Opts
 ---@field dry boolean
+---@field upload_dir? string        the folder of the caller `attach` takes its file from
 ---@field touched table<string, true>   rulesets whose documents have to be made again (marked before a write starts)
 ---@field owner table<table, string>     result entry -> the ruleset it changed
 
@@ -1423,6 +1431,52 @@ local function fields(...)
   return out
 end
 
+-- ── a file of a rule (`<ruleset>/assets/`, `rules.attach`) ────────────────────────────────
+
+---@param op table
+---@param ctx Rules.OpsCtx
+---@return table entry
+local function do_attach(op, ctx)
+  local attach = require("rules.attach")
+  if type(op.id) ~= "string" or op.id == "" then
+    return refuse("invalid_argument", "attach: id is missing")
+  end
+  if type(op.name) ~= "string" or op.name == "" then
+    return refuse("invalid_argument", "attach: name is missing (what the file is called)")
+  end
+  local src, serr, scode = attach.upload_source(ctx.upload_dir, op.upload)
+  if not src then
+    return refuse(scode or "invalid_argument", "attach: " .. tostring(serr))
+  end
+  local got, err, code, rel = attach.attach(op.id, src, { name = op.name, kind = op.kind, dry_run = ctx.dry }, ctx.opts)
+  if not got then
+    if code == "conflict" and rel then
+      return refuse("conflict", ("attach: %s is there already"):format(rel), { file = rel })
+    end
+    -- the text of a failed copy may name the folder of the caller: only the kind of failure leaves
+    if code == "io" or code == "locked" then
+      return refuse(code, code == "io" and "attach: the file could not be copied" or "attach: the ruleset is locked")
+    end
+    -- the hints of the command line (`--name=`) mean nothing to a page, and a path is never told
+    local why = tostring(err):gsub("%s*%(pass %-%-name=%)", ""):gsub("%s*%(attach it as %.txt with %-%-name=%)", "")
+    if why:find("^not a file: ") then
+      why = "the upload is not there"
+    end
+    return refuse(code or "invalid_argument", "attach: " .. why)
+  end
+  local entry = {
+    ok = true,
+    id = got.id,
+    outcome = ctx.dry and "would_attach" or "attached",
+    changed_ids = {},
+    attached = json.object({ file = got.rel, link = got.link }),
+  }
+  if got.warning then
+    entry.warnings = json.array({ got.warning })
+  end
+  return entry
+end
+
 -- ── the saved views (`<vault>/views/<slug>.md`, `rules.views`) ─────────────────────────────
 
 ---The vault the views live in, or the refusal that says there is none.
@@ -1528,6 +1582,7 @@ door = ops_lib.make({
     "waive",
     "renew",
     "remove",
+    "attach",
     "create_ruleset",
     "archive_ruleset",
     "restore_ruleset",
@@ -1547,6 +1602,10 @@ door = ops_lib.make({
       run = function(op, ctx)
         return view_delete(op, ctx)
       end,
+    },
+    attach = {
+      fields = { id = "string", upload = "string", name = "string", kind = "string" },
+      run = do_attach,
     },
     create_ruleset = {
       fields = { name = "string" },
@@ -1650,6 +1709,7 @@ door = ops_lib.make({
         project = opts and opts.project,
       },
       dry = params.dry_run == true,
+      upload_dir = opts and opts.upload_dir,
       touched = {},
       owner = {},
       today = today,
@@ -1696,7 +1756,10 @@ end
 ---The method entry for `rules.api`.
 ---@return table
 function M.method()
-  return door.method()
+  local method = door.method()
+  method.params = vim.tbl_extend("force", {}, method.params, { upload_dir = "string" })
+  method.run = M.run
+  return method
 end
 
 ---Run a request directly (the `run` of a `contract.api` method).
@@ -1705,7 +1768,19 @@ end
 ---@return table|nil doc
 ---@return Lib.Contract.Error|nil err
 function M.run(params, opts)
-  return door.run(params, opts or {})
+  opts = opts or {}
+  -- The folder `attach` takes its file from, named by the program that runs the engine for a page (the hub, whose
+  -- door refuses the field from a page): a field of the request, never of an operation.
+  if type(params) == "table" and params.upload_dir ~= nil then
+    local dir = params.upload_dir
+    if type(dir) ~= "string" or not (dir:match("^%a:[/\\]") or dir:sub(1, 1) == "/") then
+      return nil, errors.fail("invalid_argument", "upload_dir: the folder must be an absolute path")
+    end
+    params = vim.tbl_extend("force", {}, params)
+    params.upload_dir = nil
+    opts = vim.tbl_extend("force", {}, opts, { upload_dir = dir })
+  end
+  return door.run(params, opts)
 end
 
 return M

@@ -175,6 +175,13 @@ export type Result = Head & {
   ok: boolean;
   results: {
     /**
+     * attach: the copy inside the ruleset (assets/images/DEP-06-a.png) and the Markdown link for the text of the rule, as it holds in the document that shows the rule
+     */
+    attached?: {
+      file?: string;
+      link?: string;
+    };
+    /**
      * set: the values the patch replaced, in the shape of a patch; renew: the expiry (and reason) it replaced, as the fields of a renew; remove: the waiver that was dropped (reason, expires, paths)
      */
     before?: { [k: string]: unknown };
@@ -208,9 +215,9 @@ export type Result = Head & {
     inverse?: { [k: string]: unknown };
     n: number;
     ok: boolean;
-    op: "new" | "set" | "retire" | "reinstate" | "move" | "waive" | "renew" | "remove" | "create_ruleset" | "archive_ruleset" | "restore_ruleset" | "view_save" | "view_delete";
+    op: "new" | "set" | "retire" | "reinstate" | "move" | "waive" | "renew" | "remove" | "attach" | "create_ruleset" | "archive_ruleset" | "restore_ruleset" | "view_save" | "view_delete";
     /**
-     * created, changed, unchanged, retired, reinstated, moved, waived, renewed, removed, archived, restored, deleted, would_*, conflict, failed
+     * created, changed, unchanged, retired, reinstated, moved, waived, renewed, removed, attached, archived, restored, deleted, would_*, conflict, failed
      */
     outcome?: string;
     placed?: {

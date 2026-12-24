@@ -606,6 +606,7 @@ function M.hello(opts)
     "waive",
     "renew",
     "remove",
+    "attach",
     "create_ruleset",
     "archive_ruleset",
     "restore_ruleset",

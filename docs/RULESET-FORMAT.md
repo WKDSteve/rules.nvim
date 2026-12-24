@@ -319,7 +319,8 @@ A screenshot, a video or a document that backs a rule lies in `assets/` of its r
 
 `rules attach <ID> <file> [--name=<name>] [--kind=…]` copies a file there as `<ID>-<name>` and prints the Markdown link
 for the text of the rule, for example `![DEP-06-crash.png](../assets/screenshots/DEP-06-crash.png)`. It does not change
-the rule: put the link where it belongs.
+the rule: put the link where it belongs. A program does the same with the operation `attach` of `rules-ops/1`
+([CONTRACT.md](CONTRACT.md#rules-ops1-write)), which takes its file from a folder of that program and nowhere else.
 
 - The link is relative to the generated document that shows the rule (`regeln/X.md`), like every other relative link in
   the text of a rule. Seen from `_rules/<FAMILY>/<ID>.md` it leads nowhere.

@@ -1028,6 +1028,7 @@ describe("rules-export/1 waivers", function()
       "waive",
       "renew",
       "remove",
+      "attach",
       "create_ruleset",
       "archive_ruleset",
       "restore_ruleset",

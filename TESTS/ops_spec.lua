@@ -1203,6 +1203,7 @@ describe("rules-ops/1 the whole request", function()
       "waive",
       "renew",
       "remove",
+      "attach",
       "create_ruleset",
       "archive_ruleset",
       "restore_ruleset",
