@@ -16,8 +16,8 @@
 --- `expires` is a calendar date (`YYYY-MM-DD`, no time zone). A waiver is valid through that day; the day after, it is
 --- EXPIRED: the finding flags again and the report says so. `paths` (relative to the project root, `/`, no `..`) limit
 --- the waiver to findings in those files or folders; a glob (`*`, `**`, `?`, `[ab]`, `{a,b}`) is matched on the whole
---- path (`vim.glob`), a plain name is that file or the folder with that name (a name with glob characters, `pages/[id].tsx`,
---- is also taken as written).
+--- path (`rules.engine.path_glob`), a plain name is that file or the folder with that name (a name with glob characters,
+--- `pages/[id].tsx`, is also taken as written).
 ---
 --- Strictness is the point: a file that exists but cannot be used (unknown key, bad date, bad path, wrong type) is an
 --- error, never "no waivers". `M.load` keeps its old shape for existing callers (id -> reason text); `M.load_entries`
@@ -25,6 +25,7 @@
 
 -- ERR-05/06: `lib.lua.error.safe_call` instead of a hand-rolled `pcall`.
 local safe_error = require("lib.lua.error")
+local path_glob = require("rules.engine.path_glob")
 
 local M = {}
 
@@ -136,14 +137,6 @@ function M.reason_error(reason)
   return nil
 end
 
---- Whether a glob or name is a valid `paths` entry's pattern.
----@param pattern string
----@return boolean
-local function glob_ok(pattern)
-  local ok = pcall(vim.glob.to_lpeg, pattern)
-  return ok
-end
-
 --- Whether a path entry has a glob character.
 ---@param path string
 ---@return boolean
@@ -182,7 +175,7 @@ function M.path_error(path)
       return "a path must not contain an empty or . segment"
     end
   end
-  if has_glob(body) and not glob_ok(body) then
+  if has_glob(body) and not path_glob.compile(body) then
     return "a path is not a valid glob"
   end
   return nil
@@ -505,7 +498,7 @@ function M.relativizer(root)
   end
 end
 
----@type table<string, any>
+---@type table<string, Rules.PathGlob|false>
 local glob_cache = {}
 
 --- Whether `rel` (a path relative to the project root) is in one of `paths`: the same file, a file under a folder
@@ -523,19 +516,18 @@ function M.path_matches(paths, rel)
       return true
     end
     if has_glob(body) then
-      local pattern = glob_cache[body]
-      if pattern == nil then
-        local ok, compiled = pcall(vim.glob.to_lpeg, body)
-        pattern = ok and compiled or false
-        glob_cache[body] = pattern
+      local matches = glob_cache[body]
+      if matches == nil then
+        matches = path_glob.compile(body) or false
+        glob_cache[body] = matches
       end
-      if pattern then
+      if matches then
         -- the glob may name the file or a folder above it
         local from = 1
         while true do
           local slash = rel:find("/", from, true)
           local piece = slash and rel:sub(1, slash - 1) or rel
-          if pattern:match(piece) then
+          if matches(piece) then
             return true
           end
           if not slash then
