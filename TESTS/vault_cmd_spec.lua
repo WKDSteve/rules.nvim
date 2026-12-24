@@ -760,6 +760,110 @@ describe(":RulesVault", function()
     end)
   end)
 
+  -- The ruleset picker stays open while another window is visited: what is written, and what a path is relative to, is
+  -- the place the verb was typed in.
+  describe("answered from another window", function()
+    local answer, doc, asked_buf, asked_win, other_buf, other_win
+
+    ---@param line string
+    local function ask_and_leave(line)
+      cmd.select = function(items, _, cb)
+        answer = function()
+          cb(items[1], 1)
+        end
+      end
+      doc = tmp_dir() .. "/notes/deep/finding.md"
+      write_raw(doc, "one\nSee: \nthree\n")
+      vim.cmd("split") -- not the window of the harness: a case closes this one
+      vim.cmd({ cmd = "edit", args = { doc } })
+      asked_buf, asked_win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
+      vim.api.nvim_win_set_cursor(asked_win, { 2, 4 })
+      answer = nil
+      run(line)
+      assert.is_truthy(answer, "the picker is asked")
+      vim.cmd("split")
+      other_buf, other_win = vim.api.nvim_create_buf(true, false), vim.api.nvim_get_current_win()
+      vim.api.nvim_buf_set_lines(other_buf, 0, -1, false, { "a", "b", "c" })
+      vim.api.nvim_win_set_buf(other_win, other_buf)
+      vim.api.nvim_win_set_cursor(other_win, { 3, 0 })
+    end
+
+    local function assert_undisturbed()
+      assert.are.equal(other_win, vim.api.nvim_get_current_win())
+      assert.are.equal(other_buf, vim.api.nvim_win_get_buf(other_win))
+      assert.are.same({ 3, 0 }, vim.api.nvim_win_get_cursor(other_win))
+      assert.are.same({ "a", "b", "c" }, vim.api.nvim_buf_get_lines(other_buf, 0, -1, false))
+    end
+
+    ---@param text string
+    ---@param pattern string  one capture: the path, relative to the folder of `doc`
+    local function assert_leads_to_rules(text, pattern)
+      local target = (text or "nothing"):match(pattern)
+      assert.is_truthy(target, text)
+      assert.are.equal(real(lua .. "/_rules"), real(vim.fs.dirname(doc) .. "/" .. (target or "")))
+    end
+
+    it("link lands where it was typed, relative to that file", function()
+      ask_and_leave("RulesVault link")
+      answer()
+      local lines = vim.api.nvim_buf_get_lines(asked_buf, 0, -1, false)
+      assert.are.equal(3, #lines)
+      assert_leads_to_rules(lines[2], "^See:%[lua rules%]%((.-)%) $")
+      assert.are.equal(2, vim.api.nvim_win_get_cursor(asked_win)[1])
+      assert.are.same({}, copied)
+      assert_undisturbed()
+    end)
+
+    it("link follows a line that moved", function()
+      ask_and_leave("RulesVault link")
+      vim.api.nvim_buf_set_lines(asked_buf, 0, 0, false, { "zero" })
+      answer()
+      assert_leads_to_rules(vim.api.nvim_buf_get_lines(asked_buf, 2, 3, false)[1], "^See:%[lua rules%]%((.-)%) $")
+      assert_undisturbed()
+    end)
+
+    it("link reaches the buffer when its window was closed", function()
+      ask_and_leave("RulesVault link")
+      vim.api.nvim_win_close(asked_win, true)
+      answer()
+      assert_leads_to_rules(vim.api.nvim_buf_get_lines(asked_buf, 1, 2, false)[1], "^See:%[lua rules%]%((.-)%) $")
+      assert_undisturbed()
+    end)
+
+    it("link leaves a changed line alone and copies the text instead", function()
+      ask_and_leave("RulesVault link")
+      vim.api.nvim_buf_set_lines(asked_buf, 1, 2, false, { "rewritten" })
+      answer()
+      assert.are.same({ "one", "rewritten", "three" }, vim.api.nvim_buf_get_lines(asked_buf, 0, -1, false))
+      assert_leads_to_rules(copied[1], "^%[lua rules%]%((.-)%)$")
+      assert.is_true(told("has changed or is gone; the link is in the + register", vim.log.levels.WARN))
+      assert_undisturbed()
+    end)
+
+    it("link copies the text when the buffer is gone", function()
+      ask_and_leave("RulesVault link")
+      vim.api.nvim_buf_delete(asked_buf, { force = true })
+      answer()
+      assert_leads_to_rules(copied[1], "^%[lua rules%]%((.-)%)$")
+      assert.is_true(told("has changed or is gone", vim.log.levels.WARN))
+      assert_undisturbed()
+    end)
+
+    it("clipboard and cdx --rel are relative to the file they were typed in", function()
+      ask_and_leave("RulesVault clipboard --rel")
+      answer()
+      assert_leads_to_rules(copied[1], "^(.+)$")
+      assert_undisturbed()
+      vim.api.nvim_set_current_win(origin_win)
+      local from_doc = copied[1]
+      ask_and_leave("RulesVault cdx --rel")
+      answer()
+      assert.is_truthy(copied[2]:find(from_doc:match("[^/]+/_rules$") or "?", 1, true), copied[2])
+      assert.is_truthy(copied[2]:find("../../", 1, true), copied[2])
+      assert_undisturbed()
+    end)
+  end)
+
   describe("find and grep", function()
     it("root the picker at the ruleset of a part", function()
       run("RulesVault find lua")

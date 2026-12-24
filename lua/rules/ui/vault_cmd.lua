@@ -105,17 +105,71 @@ local function prepare(ctx)
   return vctx
 end
 
+---Where a verb was typed. A picker stays open while another window is visited, so what a verb writes, and what `--rel`
+---is relative to, is this place and not the window that is current when the answer comes.
+---@class Rules.VaultCmd.Asked
+---@field win integer
+---@field buf integer
+---@field folder string         where relative paths start
+---@field cursor integer[]|nil  (1,0)-based; nil: the line was changed or deleted since, or the buffer is gone
+
+---@return Rules.VaultCmd.Asked
+local function asked_here()
+  return {
+    win = vim.api.nvim_get_current_win(),
+    buf = vim.api.nvim_get_current_buf(),
+    folder = ops.base_dir(),
+    cursor = vim.api.nvim_win_get_cursor(0),
+  }
+end
+
+local asked_ns = vim.api.nvim_create_namespace("rules.vault_cmd.asked")
+
+---Hold the line of `asked` while a question is open. The returned function lets go of it and brings `asked.cursor` up to
+---date: the line may have moved, but not have been changed.
+---(To be replaced by `lib.nvim.buffer.hold`, which does this for every plugin.)
+---@param asked Rules.VaultCmd.Asked
+---@return fun()
+local function hold_line(asked)
+  local lnum, col = asked.cursor[1], asked.cursor[2]
+  local text = vim.api.nvim_buf_get_lines(asked.buf, lnum - 1, lnum, false)[1] or ""
+  local mark = vim.api.nvim_buf_set_extmark(asked.buf, asked_ns, lnum - 1, 0, {
+    end_row = lnum - 1,
+    end_col = #text,
+    invalidate = true,
+  })
+  return function()
+    asked.cursor = nil
+    if not vim.api.nvim_buf_is_loaded(asked.buf) then
+      return
+    end
+    local pos = vim.api.nvim_buf_get_extmark_by_id(asked.buf, asked_ns, mark, { details = true })
+    vim.api.nvim_buf_del_extmark(asked.buf, asked_ns, mark)
+    if not pos[1] or pos[3].invalid then
+      return
+    end
+    if vim.api.nvim_buf_get_lines(asked.buf, pos[1], pos[1] + 1, false)[1] == text then
+      asked.cursor = { pos[1] + 1, col }
+    end
+  end
+end
+
 ---A pick from a list: the seam, or `vim.ui.select`; without a screen to ask on, the choice is told as an error.
 ---@param items string[]
 ---@param prompt string
 ---@param cb fun(index: integer)
-local function choose(items, prompt, cb)
+---@param asked? Rules.VaultCmd.Asked  the place to keep track of until the answer
+local function choose(items, prompt, cb, asked)
   if not M.select and not has_ui() then
     notify.error(("%s: there is nobody to ask. Name one: %s"):format(prompt:gsub("[>%s]+$", ""), table.concat(items, ", ")))
     return
   end
+  local let_go = asked and hold_line(asked)
   local select = M.select or vim.ui.select
   select(items, { prompt = prompt }, function(choice, index)
+    if let_go then
+      let_go()
+    end
     if choice == nil then
       return
     end
@@ -125,8 +179,9 @@ end
 
 ---Settle which ruleset a word-less target means: the one of the current buffer, the only one, else a pick.
 ---@param vctx Rules.Vault.Ctx
+---@param asked Rules.VaultCmd.Asked
 ---@param cb fun(rs: Rules.Vault.Ruleset)
-local function settle_ruleset(vctx, cb)
+local function settle_ruleset(vctx, asked, cb)
   local rs = ops.ruleset_of_buffer(vctx)
   if rs then
     return cb(rs)
@@ -140,12 +195,12 @@ local function settle_ruleset(vctx, cb)
   end
   choose(ops.ruleset_names(vctx), "Ruleset> ", function(index)
     cb(vctx.rulesets[index])
-  end)
+  end, asked)
 end
 
 ---Resolve the vault, the words and the ruleset, then hand over.
 ---@param ctx table
----@param cb fun(vctx: Rules.Vault.Ctx, target: Rules.Vault.Target, rs: Rules.Vault.Ruleset|nil)
+---@param cb fun(vctx: Rules.Vault.Ctx, target: Rules.Vault.Target, rs: Rules.Vault.Ruleset|nil, asked: Rules.VaultCmd.Asked)
 local function with_target(ctx, cb)
   local vctx = prepare(ctx)
   if not vctx then
@@ -156,11 +211,12 @@ local function with_target(ctx, cb)
     notify.error(tostring(err))
     return
   end
+  local asked = asked_here()
   if target.kind ~= "none" then
-    return cb(vctx, target, nil)
+    return cb(vctx, target, nil, asked)
   end
-  settle_ruleset(vctx, function(rs)
-    cb(vctx, target, rs)
+  settle_ruleset(vctx, asked, function(rs)
+    cb(vctx, target, rs, asked)
   end)
 end
 
@@ -216,29 +272,51 @@ end
 ---The paths of subjects as a verb writes them.
 ---@param list Rules.Vault.Subject[]
 ---@param rel boolean|nil
+---@param folder? string  where `rel` starts, default the folder of the current file
 ---@return string[]
-local function shown(list, rel)
+local function shown(list, rel, folder)
   local out = {}
   for _, subject in ipairs(list) do
-    out[#out + 1] = ops.display_path(subject.path, rel)
+    out[#out + 1] = ops.display_path(subject.path, rel, folder)
   end
   return out
 end
 
----Put the lines into the current buffer at the cursor. A buffer that cannot take them gets the clipboard instead.
+---Put the lines at the cursor of the place the verb was typed in, without taking the focus there. A buffer that cannot
+---take them, or whose line is not the same any more, gets the clipboard instead.
 ---@param lines string[]
 ---@param what string
-local function insert_at_cursor(lines, what)
-  local buf = vim.api.nvim_get_current_buf()
-  local placed = vim.bo[buf].buftype ~= "terminal"
-    and require("lib.nvim.markdown.link_cursor").insert_links(buf, vim.api.nvim_get_current_win(), lines, { startinsert = false })
-  if placed then
-    return
+---@param asked Rules.VaultCmd.Asked
+local function insert_at_cursor(lines, what, asked)
+  local buf, cursor = asked.buf, asked.cursor
+  local why = "This buffer cannot take text"
+  if not cursor then
+    why = "The line this was asked for has changed or is gone"
+  elseif vim.bo[buf].buftype ~= "terminal" then
+    local placed = false
+    local function put()
+      local win, view = vim.api.nvim_get_current_win(), vim.fn.winsaveview()
+      local waiting_here = win == asked.win and view.lnum == cursor[1]
+      vim.api.nvim_win_set_cursor(win, cursor)
+      placed = require("lib.nvim.markdown.link_cursor").insert_links(buf, win, lines, { startinsert = false })
+      if not (placed and waiting_here) then
+        vim.fn.winrestview(view)
+      end
+    end
+    if vim.api.nvim_win_is_valid(asked.win) and vim.api.nvim_win_get_buf(asked.win) == buf then
+      vim.api.nvim_win_call(asked.win, put)
+    else
+      vim.api.nvim_buf_call(buf, put)
+    end
+    if placed then
+      return
+    end
   end
-  if copy(table.concat(lines, "\n")) then
-    notify.warn(("This buffer cannot take text; %s is in the + register instead"):format(what))
+  local text = table.concat(lines, "\n")
+  if copy(text) then
+    notify.warn(("%s; %s is in the + register instead"):format(why, what))
   else
-    notify.error("This buffer cannot take text and the clipboard is not available")
+    notify.error(("%s and the clipboard is not available: %s"):format(why, text))
   end
 end
 
@@ -278,12 +356,12 @@ end
 ---`:RulesVault clipboard [<ruleset>|<ID>|<FAMILY>] [<part>] [--rel] [--link]`
 ---@param ctx table
 function M.clipboard(ctx)
-  with_target(ctx, function(vctx, target, rs)
+  with_target(ctx, function(vctx, target, rs, asked)
     local list = subjects(vctx, target, rs)
     if not list then
       return
     end
-    local paths = shown(list, ctx.flags and ctx.flags.rel)
+    local paths = shown(list, ctx.flags and ctx.flags.rel, asked.folder)
     local lines = {}
     for i, path in ipairs(paths) do
       lines[i] = (ctx.flags and ctx.flags.link) and ops.markdown_link(link_label(list[i]), path) or path
@@ -300,16 +378,16 @@ end
 ---`:RulesVault link [<ruleset>|<ID>|<FAMILY>] [<part>]` -- `[DEP-06](../rulesets/lua/_rules/DEP/DEP-06.md)`.
 ---@param ctx table
 function M.link(ctx)
-  with_target(ctx, function(vctx, target, rs)
+  with_target(ctx, function(vctx, target, rs, asked)
     local list = subjects(vctx, target, rs)
     if not list then
       return
     end
     local links = {}
-    for i, path in ipairs(shown(list, true)) do
+    for i, path in ipairs(shown(list, true, asked.folder)) do
       links[i] = ops.markdown_link(link_label(list[i]), path)
     end
-    insert_at_cursor(links, "the link")
+    insert_at_cursor(links, "the link", asked)
   end)
 end
 
@@ -402,13 +480,13 @@ end
 ---`:RulesVault cdx [<ruleset>|<ID>|<FAMILY>] [<part>] [--rel]`
 ---@param ctx table
 function M.cdx(ctx)
-  with_target(ctx, function(vctx, target, rs)
+  with_target(ctx, function(vctx, target, rs, asked)
     local list = subjects(vctx, target, rs)
     if not list then
       return
     end
     local ruleset = target.ruleset or rs
-    local text = ops.cdx_prompt(target, ruleset and ruleset.name, shown(list, ctx.flags and ctx.flags.rel))
+    local text = ops.cdx_prompt(target, ruleset and ruleset.name, shown(list, ctx.flags and ctx.flags.rel, asked.folder))
     if copy(text) then
       notify.info(
         ("Copied a prompt for %s"):format(target.name or (ruleset and (ruleset.name .. " " .. target.part)) or "the vault")

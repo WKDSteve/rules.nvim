@@ -775,9 +775,9 @@ end
 ---(The path is only ever put into a register or a buffer, never into a command: no backslash reaches a command line.)
 ---@param path string
 ---@param rel boolean|nil
----@param bufnr? integer
+---@param from? integer|string  a buffer, or the folder itself; default the current buffer
 ---@return string
-function M.display_path(path, rel, bufnr)
+function M.display_path(path, rel, from)
   if rel then
     -- both sides by real path: a buffer name and a vault path may spell one folder two ways (macOS /var and
     -- /private/var, Windows 8.3 short names), and a relative path between the two spellings is a long run of `..`
@@ -785,7 +785,7 @@ function M.display_path(path, rel, bufnr)
       local real = vim.uv.fs_realpath(p)
       return real and norm(real) or p
     end
-    return require("lib.nvim.fs.relpath")(canon(path), canon(M.base_dir(bufnr)))
+    return require("lib.nvim.fs.relpath")(canon(path), canon(type(from) == "string" and from or M.base_dir(from)))
   end
   return norm(path)
 end
