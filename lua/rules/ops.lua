@@ -30,8 +30,8 @@
 ---    of the kind below it) and answers `attached = { file, link }`; the rule is not changed, the caller puts the link
 ---    into its text with `set`. `upload` is the plain name of a file in `upload_dir`, a field of the REQUEST that only
 ---    the program that runs the engine sets (the hub, a folder of its own): the engine takes no other path, and checks
----    after resolving every link that the file lies in that folder. A file that is there already is a `conflict`,
----    never replaced. No `inverse`: no operation deletes a file.
+---    after resolving every link that the file lies in that folder. A dry run may come before the file is there. A
+---    file that is there already is a `conflict`, never replaced. No `inverse`: no operation deletes a file.
 ---
 ---  - `waive` { id, reason, expires?, paths?, project?, if_match? }, `renew` { id, expires | no_expiry, reason?, project?,
 ---    if_match? } and `remove` { id, project?, if_match? } write the `.rules-waivers.json` of a PROJECT, not a ruleset
@@ -1445,7 +1445,9 @@ local function do_attach(op, ctx)
     return refuse("invalid_argument", "attach: name is missing (what the file is called)")
   end
   local src, serr, scode = attach.upload_source(ctx.upload_dir, op.upload)
-  if not src then
+  -- A dry run is asked before the transfer, so that a rule that is gone does not cost the whole file first: the
+  -- upload need not be there yet. Everything else about it is checked as for a write.
+  if not src and not (ctx.dry and scode == "not_found") then
     return refuse(scode or "invalid_argument", "attach: " .. tostring(serr))
   end
   local got, err, code, rel = attach.attach(op.id, src, { name = op.name, kind = op.kind, dry_run = ctx.dry }, ctx.opts)

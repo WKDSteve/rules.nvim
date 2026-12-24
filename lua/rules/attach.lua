@@ -191,7 +191,7 @@ end
 
 ---Copy the file `src` to the files of the rule `id`.
 ---@param id string
----@param src string
+---@param src string|nil  nil only in a dry run with a `name`: the file is not there yet
 ---@param opts { name?: string, kind?: string, dry_run?: boolean }|nil  `dry_run`: everything is checked, nothing copied
 ---@param copts Rules.Contract.Opts|nil  which rulesets are loaded
 ---@return Rules.Attached|nil result
@@ -204,10 +204,13 @@ function M.attach(id, src, opts, copts)
   if opts.kind ~= nil and not sub then
     return nil, "the kind must be " .. M.KINDS_TEXT, "invalid_argument"
   end
-  src = vim.fs.normalize(src, { expand_env = false })
-  local stat = uv.fs_stat(src)
-  if not stat or stat.type ~= "file" then
-    return nil, "not a file: " .. src, "not_found"
+  local stat
+  if src ~= nil or not (opts.dry_run and opts.name) then
+    src = vim.fs.normalize(tostring(src), { expand_env = false })
+    stat = uv.fs_stat(src)
+    if not stat or stat.type ~= "file" then
+      return nil, "not a file: " .. src, "not_found"
+    end
   end
   local given = opts.name or vim.fs.basename(src)
   local name, nerr = M.file_name(given)
@@ -274,7 +277,8 @@ function M.attach(id, src, opts, copts)
     file = target,
     rel = rel,
     link = ("%s[%s](%s%s)"):format(mark, name, way_up(root, id, found.file), rel),
-    warning = stat.size > M.WARN_BYTES
+    warning = stat ~= nil
+        and stat.size > M.WARN_BYTES
         and ("%s has %d MB: GitHub refuses a push with a file over 100 MB"):format(name, math.floor(stat.size / (1024 * 1024)))
       or nil,
   },

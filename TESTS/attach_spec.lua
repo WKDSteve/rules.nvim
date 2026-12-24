@@ -259,6 +259,17 @@ describe("rules-ops/1 attach", function()
     assert.are.equal("would_attach", entry.outcome)
     assert.are.equal("assets/images/DEP-01-a.png", entry.attached.file)
     assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
+    -- asked before the transfer: the upload, and the folder for it, need not be there yet
+    local early = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-later", name = "a.png" }, true)
+    assert.are.equal("would_attach", early.outcome, vim.inspect(early))
+    local no_folder = run(dir .. "-none", copts, { op = "attach", id = "DEP-01", upload = "u-1", name = "a.png" }, true)
+    assert.are.equal("would_attach", no_folder.outcome, vim.inspect(no_folder))
+    -- but what a write refuses it refuses too
+    local gone = run(dir, copts, { op = "attach", id = "DEP-99", upload = "u-later", name = "a.png" }, true)
+    assert.are.equal("not_found", gone.error.code)
+    local out = run(dir, copts, { op = "attach", id = "DEP-01", upload = "../u-later", name = "a.png" }, true)
+    assert.are.equal("invalid_argument", out.error.code)
+    assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
   end)
 
   it("never replaces a file: a second one of the name is a conflict that names it, also in a dry run", function()
