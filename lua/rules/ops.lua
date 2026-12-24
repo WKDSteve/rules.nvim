@@ -150,7 +150,7 @@ end
 ---@param file string
 ---@return string|nil
 local function ruleset_of(ctx, file)
-  local normal = vim.fs.normalize(file)
+  local normal = vim.fs.normalize(file, { expand_env = false })
   local best
   for _, path in ipairs(ctx.paths) do
     if contract.doc.relative(path, normal) and (not best or #path > #best) then
@@ -655,7 +655,7 @@ local function behind_warnings(ctx, root)
   ---@param path string
   ---@return string
   local function real(path)
-    return vim.fs.normalize(vim.uv.fs_realpath(path) or path)
+    return vim.fs.normalize(vim.uv.fs_realpath(path) or path, { expand_env = false })
   end
   if not contract.doc.relative(real(vault.root), real(root)) then
     return nil
@@ -1010,7 +1010,7 @@ local function do_retire(op, ctx)
       return clash
     end
     local family = view.full[op.id].family
-    local normal = vim.fs.normalize(path)
+    local normal = vim.fs.normalize(path, { expand_env = false })
     local rel = contract.doc.relative(root, normal) or (family .. "/" .. op.id .. ".md")
     local target = ("%s/_retired/%s/%s.md"):format(root, family, op.id)
     local today = ctx.today
@@ -1664,7 +1664,7 @@ door = ops_lib.make({
     local by_root = {}
     -- every ruleset that had a write attempted, also one whose step back failed (the files are half changed)
     for _, root in ipairs(roots) do
-      local built, problems = catalog.build(root)
+      local built, problems = catalog.build(root, { resolved = true })
       local summary = { written = 0, errors = #problems }
       for _, result in ipairs(built) do
         if result.status == "written" then

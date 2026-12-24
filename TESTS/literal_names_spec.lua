@@ -9,6 +9,7 @@ local config = require("rules.config")
 local contract = require("rules.contract")
 local loader = require("rules.engine.loader")
 local migrate = require("rules.engine.migrate")
+local ops = require("rules.ops")
 local rules = require("rules")
 local settings = require("rules.settings")
 
@@ -191,6 +192,53 @@ describe("a folder that is really called $NAME", function()
     assert.are.same({}, tree(other))
   end)
 
+  it("the write door: a rule is made in the ruleset of the project", function()
+    write(literal .. "/.rules.json", '{"rulesets": ["rs"]}')
+    write(other .. "/.rules.json", '{"rulesets": ["rs"]}')
+    make_ruleset(literal .. "/rs")
+    make_ruleset(other .. "/rs")
+    local before = tree(other)
+    vim.uv.chdir(literal)
+
+    local doc, err = ops.run({ ops = { { op = "retire", id = "DEP-01", reason = "gone" } } }, contract.editor_opts())
+
+    assert(doc, vim.inspect(err))
+    assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
+    assert.are.same(before, tree(other))
+    assert.is_true(exists(literal .. "/rs/_retired/DEP/DEP-01.md"))
+    assert.is_false(exists(literal .. "/rs/_rules/DEP/DEP-01.md"))
+  end)
+
+  it("the write door: a waiver goes into the project", function()
+    write(literal .. "/.rules.json", '{"rulesets": ["../rs"]}')
+    make_ruleset(base .. "/rs")
+    vim.uv.chdir(literal)
+
+    local doc, err = ops.run({ ops = { { op = "waive", id = "DEP-01", reason = "later" } } }, contract.editor_opts())
+
+    assert(doc, vim.inspect(err))
+    assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
+    assert.are.same({}, tree(other))
+    assert.is_true(exists(literal .. "/.rules-waivers.json"))
+  end)
+
+  it("the vault: a ruleset is archived in the vault, not in the other one", function()
+    for _, root in ipairs({ literal, other }) do
+      make_ruleset(root .. "/rulesets/a")
+      write(root .. "/rulesets/b/_rules/ERR/ERR-01.md", rule_text("ERR-01"))
+    end
+    local before = tree(other)
+    vim.uv.chdir(literal)
+    write(literal .. "/.rules.json", '{"vault": "."}')
+
+    local doc, err = ops.run({ ops = { { op = "archive_ruleset", name = "b" } } }, contract.editor_opts())
+
+    assert(doc, vim.inspect(err))
+    assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
+    assert.are.same(before, tree(other))
+    assert.is_true(exists(literal .. "/archive/rulesets/b/_rules/ERR/ERR-01.md"))
+  end)
+
   it("the vault: its rulesets are those of its own folder", function()
     make_ruleset(literal .. "/rulesets/mine")
     make_ruleset(other .. "/rulesets/foreign")
@@ -253,11 +301,137 @@ describe("a folder that is really called $NAME", function()
     assert.are.same(before, tree(other))
   end)
 
+  it("the vault: a new one is made in the folder, and looked at there", function()
+    vim.uv.chdir(base)
+    vim.env[INNER] = literal
+    write(other .. "/rulesets/a/_rules/.gitkeep", "")
+    write(literal .. "/rulesets/old/_rules/.gitkeep", "")
+    local scaffold = require("rules.vault_scaffold")
+    local target = assert(scaffold.check_target("$" .. INNER, "a"))
+    local before = tree(other)
+    local plan, perr = scaffold.plan(target)
+    assert(plan, perr)
+    assert.are.same({ "old" }, plan.rules_json.others)
+    local made, err = scaffold.create(plan)
+    assert(made, err)
+    assert.are.same(before, tree(other))
+    assert.is_true(exists(literal .. "/rulesets/a/_rules/.gitkeep"))
+  end)
+
+  it("the vault: a list that names a ruleset by a path is read against its own folder", function()
+    write(literal .. "/rulesets/a/_rules/ERR/ERR-01.md", rule_text("ERR-01"))
+    write(literal .. "/rulesets/b/_rules/DEP/DEP-01.md", rule_text("DEP-01"))
+    write(literal .. "/.rules.json", '{"rulesets": ["rulesets/a", "rulesets/b"]}')
+    vim.env.RULES_VAULT = "$" .. INNER
+    vim.env[INNER] = literal
+    vim.uv.chdir(base)
+
+    local listing = assert(require("rules.vault_scaffold").plan({ root = literal, name = "a" })).rules_json.listing
+    assert.are.equal("listed", listing)
+    local doc, err = ops.run({ ops = { { op = "archive_ruleset", name = "b" } } }, contract.editor_opts())
+    assert(doc, vim.inspect(err))
+    assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
+    assert.are.same({ rulesets = { "rulesets/a" } }, vim.json.decode(tree(literal)[".rules.json"]))
+  end)
+
+  it("an open buffer of a changed rule shows the text of its own file", function()
+    write(literal .. "/.rules.json", '{"rulesets": ["rs"]}')
+    make_ruleset(literal .. "/rs")
+    make_ruleset(other .. "/rs")
+    vim.uv.chdir(literal)
+    local file = literal .. "/rs/_rules/DEP/DEP-01.md"
+    local buf = vim.fn.bufadd(file)
+    vim.fn.bufload(buf)
+
+    local res = require("rules.write").run({ { op = "set", id = "DEP-01", patch = { severity = "recommended" } } })
+
+    assert.is_true(res.ok, vim.inspect(res))
+    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.is_truthy(text:find("severity: recommended", 1, true))
+  end)
+
+  it("a project below the working directory is found by its real name", function()
+    vim.fn.mkdir(literal .. "/sub/.git", "p")
+    local buf = vim.fn.bufadd(literal .. "/sub/a.lua")
+    local found = require("rules.ui.project").of_buffer(buf, literal)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.are.equal("sub", found)
+  end)
+
+  it("both folders configured: each is a ruleset of its own, and a write stays in the one it is about", function()
+    make_ruleset(literal .. "/rs")
+    write(other .. "/rs/_rules/DEP/DEP-01.md", rule_text("ERR-01"))
+    write(base .. "/.rules.json", vim.json.encode({ rulesets = { "$" .. INNER .. "/rs", "val/rs" } }))
+    vim.env[INNER] = literal
+    vim.uv.chdir(base)
+    local before = tree(other)
+
+    local ids = {}
+    for _, rule in ipairs(rules.load_rules()) do
+      ids[#ids + 1] = rule.id
+    end
+    table.sort(ids)
+    assert.are.same({ "DEP-01", "ERR-01" }, ids)
+    assert.are.same({ literal .. "/rs", other .. "/rs" }, (contract.rulesets(contract.editor_opts())))
+
+    local copts = contract.editor_opts()
+    assert.are.equal(literal .. "/rs/_rules/DEP/DEP-01.md", assert(contract.locate("DEP-01", copts)).file)
+    local entry = assert(contract.view(copts)).rules[1]
+    assert.are.equal("$" .. NAME .. "/rs/_rules/DEP/DEP-01.md", entry.source)
+
+    local mine = vim.fn.bufadd(literal .. "/rs/_rules/DEP/DEP-01.md")
+    local foreign = vim.fn.bufadd(other .. "/rs/_rules/DEP/DEP-01.md")
+    vim.fn.bufload(mine)
+    vim.fn.bufload(foreign)
+    vim.api.nvim_buf_set_lines(foreign, 0, 0, false, { "unsaved" })
+    local set = require("rules.write").run({ { op = "set", id = "DEP-01", patch = { severity = "recommended" } } })
+    assert.is_true(set.ok, vim.inspect(set))
+    assert.is_truthy(table.concat(vim.api.nvim_buf_get_lines(mine, 0, -1, false), "\n"):find("recommended", 1, true))
+    assert.are.equal("unsaved", vim.api.nvim_buf_get_lines(foreign, 0, 1, false)[1])
+    assert.are.same({}, set.buffers.stale)
+    assert.are.same({}, set.buffers.conflicts)
+    vim.api.nvim_buf_delete(mine, { force = true })
+    vim.api.nvim_buf_delete(foreign, { force = true })
+
+    local doc, err = ops.run({ ops = { { op = "retire", id = "DEP-01", reason = "gone" } } }, contract.editor_opts())
+    assert(doc, vim.inspect(err))
+    assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
+    assert.is_truthy((tree(literal)["rs/_retired/DEP/DEP-01.md"] or ""):find("was: _rules/DEP/DEP-01.md", 1, true))
+    assert.are.same(before, tree(other))
+    contract.clear_cache()
+    local view = assert(contract.view(contract.editor_opts()))
+    assert.are.equal("DEP-01", view.retired[1] and view.retired[1].id)
+  end)
+
   it("a path that is shown or copied is the real one", function()
     assert.are.equal(literal .. "/a.md", require("rules.vault_ops").display_path(literal .. "/a.md"))
   end)
 
   -- ── the other direction ─────────────────────────────────────────────────────────
+
+  it("a configured path is expanded, and exactly once", function()
+    -- the value of the variable is a folder whose own name holds the name of another variable
+    local inner = base .. "/$" .. INNER
+    local wrong = base .. "/inner"
+    make_ruleset(inner .. "/rs")
+    make_ruleset(wrong .. "/rs")
+    vim.env[NAME], vim.env[INNER] = inner, "inner"
+    local before = tree(wrong)
+    config.setup({ rulesets = { "$" .. NAME .. "/rs" } })
+    vim.uv.chdir(base)
+
+    local _, errors, code = rules.catalog()
+    assert.are.same({}, errors)
+    assert.are.equal(0, code)
+    assert.is_true(exists(inner .. "/rs/out/DOC.md"))
+
+    local doc, err = ops.run({ ops = { { op = "retire", id = "DEP-01", reason = "gone" } } }, contract.editor_opts())
+    assert(doc, vim.inspect(err))
+    assert.is_true(doc.results[1].ok, vim.inspect(doc.results[1]))
+    assert.is_true(exists(inner .. "/rs/_retired/DEP/DEP-01.md"))
+    assert.are.same(before, tree(wrong))
+  end)
 
   it("a configured vault is expanded, and exactly once", function()
     local inner = base .. "/$" .. INNER
@@ -274,6 +448,14 @@ describe("a folder that is really called $NAME", function()
     assert.are.same({ { name = "a", dir = inner .. "/rulesets/a" } }, ctx.rulesets)
   end)
 
+  it("a leading tilde of a configured path is the home folder", function()
+    local home = (vim.uv.os_homedir():gsub("\\", "/"))
+    config.setup({ rulesets = { "~/rules-nvim-literal-spec" }, vault = "~/rules-nvim-literal-spec-vault" })
+    local res = settings.resolve({ project = base })
+    assert.are.equal(home .. "/rules-nvim-literal-spec", res.entries[1].folder)
+    assert.are.equal(home .. "/rules-nvim-literal-spec-vault", res.vault.root)
+  end)
+
   it("the engine still expands a path that is not said to be finished", function()
     make_ruleset(other)
     vim.env[NAME] = other
@@ -283,5 +465,13 @@ describe("a folder that is really called $NAME", function()
     local results = catalog.build("$" .. NAME)
     assert.are.equal(other .. "/out/DOC.md", results[1].output)
     assert.are.equal("written", results[1].status)
+  end)
+
+  it("a typed vault folder is expanded, and exactly once", function()
+    local inner = base .. "/$" .. INNER
+    vim.env[NAME], vim.env[INNER] = inner, "inner"
+    local target, err = require("rules.vault_scaffold").check_target("$" .. NAME .. "/vault", "a")
+    assert(target, err)
+    assert.are.equal(inner .. "/vault", target.root)
   end)
 end)

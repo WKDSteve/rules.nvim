@@ -70,7 +70,7 @@ local function real_of(path)
   if not real then
     return nil
   end
-  return (vim.fs.normalize(real):gsub("/+$", ""))
+  return (vim.fs.normalize(real, { expand_env = false }):gsub("/+$", ""))
 end
 
 ---How two real paths relate: the same folder, the second inside the first, or neither.

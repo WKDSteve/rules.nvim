@@ -182,8 +182,8 @@ local function names(root, entry, name)
     return true
   end
   local absolute = entry:match("^/") or entry:match("^%a:")
-  local path = vim.fs.normalize(absolute and entry or (root .. "/" .. entry))
-  return vault_ops.fold(path) == vault_ops.fold(vim.fs.normalize(root .. "/rulesets/" .. name))
+  local path = vim.fs.normalize(absolute and entry or (root .. "/" .. entry), { expand_env = false })
+  return vault_ops.fold(path) == vault_ops.fold(vim.fs.normalize(root .. "/rulesets/" .. name, { expand_env = false }))
 end
 
 ---The text with `rulesets/<name>` added to the list (no list: unchanged), or the reason it cannot be.
@@ -601,7 +601,7 @@ function M.archive(op, ctx, door)
     missing = "the vault has no ruleset called %q",
     taken = "the archive holds a ruleset called %q already",
     guard = function(root, c)
-      local offered = vault.rulesets({ vault = root, project = c.opts.project })
+      local offered = vault.rulesets({ vault = root, project = c.opts.project, resolved = { vault = true } })
       if #offered <= 1 then
         return "the last ruleset of the vault is not archived"
       end

@@ -32,7 +32,7 @@ local function real_of(path)
   if not real then
     return nil
   end
-  return (vim.fs.normalize(real):gsub("/+$", ""))
+  return (vim.fs.normalize(real, { expand_env = false }):gsub("/+$", ""))
 end
 
 ---The part of `path` below `base` (both real), nil when `path` is `base` itself or lies elsewhere.
