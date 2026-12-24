@@ -111,11 +111,14 @@ end
 local function ruleset_finder(rulesets)
   local inside = {}
   for i, entry in ipairs(rulesets) do
-    inside[i] = waivers.relativizer(entry.path)
+    inside[i] = waivers.relativizer(entry.folder or entry.path)
   end
   return function(file)
     for i, entry in ipairs(rulesets) do
-      if vim.fs.normalize(entry.path) == vim.fs.normalize(file) or inside[i](file) then
+      if
+        vim.fs.normalize(entry.folder or entry.path, { expand_env = false }) == vim.fs.normalize(file, { expand_env = false })
+        or inside[i](file)
+      then
         return entry.name
       end
     end
@@ -130,7 +133,7 @@ end
 function M.build(results, meta)
   local rulesets = meta.rulesets or {}
   -- absolute: `rule_id` plus `target.path` is the key a consumer finds its task by, "." would collide across projects
-  local target = (vim.fs.normalize(vim.fn.fnamemodify(meta.target, ":p")):gsub("/+$", ""))
+  local target = (vim.fs.normalize(vim.fn.fnamemodify(meta.target, ":p"), { expand_env = false }):gsub("/+$", ""))
   local relative = waivers.relativizer(target)
   local ruleset_of = ruleset_finder(rulesets)
 

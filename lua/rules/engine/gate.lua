@@ -66,7 +66,7 @@ local GIT_WAIT_MS = 10000
 ---@param into table<string, true>
 local function add_paths(root, out, into)
   for _, rel in ipairs(vim.split(out, "\0", { trimempty = true })) do
-    into[vim.fs.normalize(vim.fn.fnamemodify(root .. "/" .. rel, ":p"))] = true
+    into[vim.fs.normalize(vim.fn.fnamemodify(root .. "/" .. rel, ":p"), { expand_env = false })] = true
   end
 end
 
@@ -149,7 +149,7 @@ end
 ---@param path string
 ---@return string
 local function absolute(path)
-  return (vim.fs.normalize(vim.fn.fnamemodify(path, ":p")):gsub("([^/:])/+$", "%1"))
+  return (vim.fs.normalize(vim.fn.fnamemodify(path, ":p"), { expand_env = false }):gsub("([^/:])/+$", "%1"))
 end
 
 --- The folders between `root` (not itself: a verdict about the whole repository belongs to no file) and each

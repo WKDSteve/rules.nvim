@@ -7,6 +7,7 @@
 local catalog = require("rules.engine.catalog")
 local config = require("rules.config")
 local contract = require("rules.contract")
+local gate = require("rules.engine.gate")
 local loader = require("rules.engine.loader")
 local migrate = require("rules.engine.migrate")
 local ops = require("rules.ops")
@@ -268,6 +269,34 @@ describe("a folder that is really called $NAME", function()
     assert.is_false(settings.trust_check(res)(literal .. "/rs/_rules/DEP/DEP-01.md"))
   end)
 
+  it("gate: a finding about a changed file of the folder is kept", function()
+    local changed = {}
+    changed[literal .. "/a.lua"] = true
+    local finding = { status = "fail", rule = { id = "DEP-01" }, findings = { { file = literal .. "/a.lua", line = 1 } } }
+    local scoped = gate.scope_to_diff({ finding }, changed, literal)
+    assert.are.equal("fail", scoped[1].status)
+  end)
+
+  it("gate: git's list of changed files names the files of the folder @spawn", function()
+    local function git(...)
+      local res = vim.system({ "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", literal, ... }):wait()
+      assert.are.equal(0, res.code, res.stderr)
+    end
+    git("init", "-q")
+    write(literal .. "/a.lua", "a\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "a")
+    write(literal .. "/a.lua", "b\n")
+    write(literal .. "/new.lua", "n\n")
+
+    local changed, err = gate.diff_files(literal, "HEAD")
+
+    assert.is_nil(err)
+    local want = {}
+    want[literal .. "/a.lua"], want[literal .. "/new.lua"] = true, true
+    assert.are.same(want, changed)
+  end)
+
   it("scripts/ruleset.lua works on the ruleset of its project @spawn", function()
     for _, root in ipairs({ literal, other }) do
       make_ruleset(root .. "/rs")
@@ -406,6 +435,12 @@ describe("a folder that is really called $NAME", function()
 
   it("a path that is shown or copied is the real one", function()
     assert.are.equal(literal .. "/a.md", require("rules.vault_ops").display_path(literal .. "/a.md"))
+  end)
+
+  it("a report names the folder that was checked", function()
+    assert.are.equal(literal, require("rules.report.event").data("family", "DEP", literal, {}).root)
+    local list = require("rules.report.work_list").build({}, { target = literal, scope = { kind = "family", family = "DEP" } })
+    assert.are.equal(literal, list.target.path)
   end)
 
   -- ── the other direction ─────────────────────────────────────────────────────────
