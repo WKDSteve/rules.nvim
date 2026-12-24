@@ -6,7 +6,7 @@ local review = require("rules.report.review")
 local rules = require("rules")
 
 local NAME = "RULES_NVIM_OPEN_SPEC"
-local MARK = "let g:rules_open_spec = 1"
+local MARK = "let rules_open_spec = 1" -- a global variable; without `g:`, as Windows takes no `:` in a name
 local names = { "a b", "$" .. NAME, "+" .. MARK, "50%", "a#b", "a'b" }
 if vim.fn.has("win32") == 0 then
   -- the last one: `:edit` reads "`=" in its argument as the start of an expression, escaped or not
@@ -39,7 +39,7 @@ describe("a file is opened by its name, by the letter", function()
       f:write("one\ntwo\n")
       f:close()
     end
-    base = assert(vim.uv.fs_realpath(base))
+    base = vim.fs.normalize(assert(vim.uv.fs_realpath(base)), { expand_env = false })
     pcall(vim.api.nvim_del_user_command, "Rules")
     pcall(vim.api.nvim_del_user_command, "RulesVault")
     rules.setup({ rulesets = {} })
