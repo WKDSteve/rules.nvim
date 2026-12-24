@@ -161,7 +161,7 @@ end
 -- ruleset the settings name
 local settings = require("rules.settings")
 local settings_opts = { vault = flags.vault, project = flags.project or vim.env.RULES_PROJECT, trust = flags.trust }
-local expand_path = require("lib.nvim.cross.fs.expand_path")
+-- finished paths: `~` and variables are expanded, a second time would be wrong for a folder called `$NAME`
 local roots = {}
 -- findings about the configured rulesets themselves (a folder that is not there): the run goes on, then fails
 local missing = {}
@@ -169,12 +169,12 @@ local missing = {}
 local notes = {}
 
 if #positional == 1 then
-  local path, err = settings.resolve_entry(positional[1], settings_opts)
+  local path, err, folder = settings.resolve_entry(positional[1], settings_opts)
   if not path then
     io.stderr:write("error: " .. err .. "\n")
     os.exit(2)
   end
-  roots[1] = path
+  roots[1] = folder
 else
   -- with `--vault=D` the vault is the subject of `check` (the CI of a vault): what the vault offers, whatever else
   -- names rulesets
@@ -187,16 +187,16 @@ else
   end
   local offered = {}
   if command == "check" and flags.vault and res.vault and res.vault.exists then
-    for _, folder in ipairs(res.vault.loaded or res.vault.rulesets) do
-      offered[#offered + 1] = { path = folder, name = vim.fs.basename(folder), origin = "vault" }
+    for _, folder in ipairs(res.vault.folders or res.vault.rulesets) do
+      offered[#offered + 1] = { folder = folder, name = vim.fs.basename(folder), origin = "vault" }
     end
     -- the vault file narrows the list: the folders it leaves out are not checked here, though the CI of a vault globs them
     local listed = {}
-    for _, folder in ipairs(res.vault.loaded or {}) do
-      listed[#listed + 1] = vim.fs.normalize(folder)
+    for _, folder in ipairs(res.vault.folders or {}) do
+      listed[#listed + 1] = vim.fs.normalize(folder, { expand_env = false })
     end
     for _, folder in ipairs(res.vault.rulesets) do
-      if not vim.tbl_contains(listed, vim.fs.normalize(folder)) then
+      if not vim.tbl_contains(listed, vim.fs.normalize(folder, { expand_env = false })) then
         notes[#notes + 1] = ("warning: %s/%s is not listed in the .rules.json of the vault: it is not checked here"):format(
           settings.VAULT_SUBDIR,
           vim.fs.basename(folder)
@@ -209,8 +209,8 @@ else
     end
   end
   for _, entry in ipairs(offered) do
-    if vim.fn.isdirectory(expand_path(entry.path)) == 1 then
-      roots[#roots + 1] = entry.path
+    if vim.fn.isdirectory(entry.folder) == 1 then
+      roots[#roots + 1] = entry.folder
     else
       missing[#missing + 1] = settings.not_a_folder_text(entry)
     end
@@ -242,7 +242,11 @@ if command == "check" then
   end
   -- all rulesets together, through the snapshot document: a duplicate id across two rulesets is only seen this way.
   -- `vault` goes along: an explicit vault wins over $RULES_VAULT, and a stale $RULES_VAULT breaks nothing here
-  local text, failure = require("rules.api").call("snapshot", nil, { rulesets = roots, vault = flags.vault, trust = flags.trust })
+  local text, failure = require("rules.api").call(
+    "snapshot",
+    nil,
+    { rulesets = roots, resolved = { rulesets = true }, vault = flags.vault, trust = flags.trust }
+  )
   local ok, doc = pcall(vim.json.decode, text)
   if failure ~= nil or not ok or type(doc) ~= "table" or doc.kind ~= "rules.snapshot" then
     io.stdout:write("FAILED: the rulesets could not be read: " .. tostring(text):sub(1, 400) .. "\n")
@@ -272,7 +276,12 @@ if command == "check" then
   if flags.gaps or flags["strict-gaps"] then
     -- a hint about the numbering, apart from the load errors: asked for, never part of the snapshot document
     local gaps_mod = require("rules.engine.gaps")
-    local found, gaps_err = require("rules.contract").gaps({ rulesets = roots, vault = flags.vault, trust = flags.trust })
+    local found, gaps_err = require("rules.contract").gaps({
+      rulesets = roots,
+      resolved = { rulesets = true },
+      vault = flags.vault,
+      trust = flags.trust,
+    })
     if not found then
       io.stdout:write("FAILED: the numbering could not be read: " .. tostring(gaps_err and gaps_err.message or gaps_err) .. "\n")
       os.exit(1)
@@ -291,6 +300,7 @@ if command == "check" then
     -- the waivers of the project (`rules.waivers`): a file that cannot be used or a waiver that ran out fails the run
     local wtext, wfailure = require("rules.api").call("waivers", nil, {
       rulesets = roots,
+      resolved = { rulesets = true },
       vault = flags.vault,
       trust = flags.trust,
       project = waivers_project,
@@ -325,7 +335,7 @@ if command == "catalog" then
   local catalog = require("rules.engine.catalog")
   local code = say_findings()
   for _, folder in ipairs(roots) do
-    local results, load_errors = catalog.build(folder, { check = flags.check == true })
+    local results, load_errors = catalog.build(folder, { check = flags.check == true, resolved = true })
     for _, result in ipairs(results) do
       io.stdout:write(("%-9s %s\n"):format(result.status, result.output))
       if result.status == "stale" or result.status == "error" then
@@ -352,6 +362,7 @@ end
 
 local migrate = require("rules.engine.migrate")
 local report = migrate.run(root, {
+  resolved = true,
   write = flags.write == true,
   rules_dir = type(flags["rules-dir"]) == "string" and flags["rules-dir"] or nil,
   layouts_dir = type(flags["layouts-dir"]) == "string" and flags["layouts-dir"] or nil,
