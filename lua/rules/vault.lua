@@ -43,13 +43,19 @@ end
 ---@class Rules.Vault.Opts
 ---@field project? string  the root being checked (default: the working directory)
 ---@field vault? string    a vault to use instead of the configured one (the `call` layer)
+---@field resolved? { vault?: boolean }  `vault` is a finished path (`root` gave it): nothing in it is expanded again
 
 ---@param opts Rules.Vault.Opts|nil
 ---@return Rules.Settings
 local function resolve(opts)
   opts = opts or {}
   -- the vault itself is the subject: a vault that cannot be used is a problem here, whatever else names the rulesets
-  return settings.resolve({ project = opts.project or vim.fn.getcwd(), vault = opts.vault, need_vault = true })
+  return settings.resolve({
+    project = opts.project or vim.fn.getcwd(),
+    vault = opts.vault,
+    resolved = opts.resolved,
+    need_vault = true,
+  })
 end
 
 ---The vault folder, or `nil` and the reason: nothing is configured (a normal state), what is configured is not a folder,
@@ -98,7 +104,7 @@ function M.rulesets(opts)
     return {}, broken
   end
   if res.vault and res.vault.exists then
-    return vim.deepcopy(res.vault.loaded or res.vault.rulesets), nil
+    return vim.deepcopy(res.vault.folders or res.vault.rulesets), nil
   end
   return {}, nil
 end

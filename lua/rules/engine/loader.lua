@@ -61,12 +61,13 @@ end
 
 --- Every `.md` file reachable from `path` — itself if it already is one.
 ---@param path string
+---@param resolved boolean|nil  a finished path (`rules.settings` expanded it): a folder may really be called `$NAME`
 ---@return Rules.RulesetScan scan
 ---@return string|nil error  set when `path` resolves to neither a directory
 ---   nor a readable `.md` file -- distinct from a directory that genuinely
 ---   has zero `.md` files in it, which is not an error (ERR-11)
-local function scan(path)
-  local expanded = expand_path(path)
+local function scan(path, resolved)
+  local expanded = resolved and path or expand_path(path)
   local out = { live = {}, strict = {}, retired = {} }
 
   if vim.fn.isdirectory(expanded) == 1 then
@@ -227,9 +228,10 @@ end
 
 --- The retired rules of a ruleset folder, in the order of the files. A ruleset that is a file has none.
 ---@param path string
+---@param opts? { resolved?: boolean }  see `load`
 ---@return Rules.RetiredFile[]
-function M.retired(path)
-  local files = scan(path).retired
+function M.retired(path, opts)
+  local files = scan(path, opts and opts.resolved).retired
   table.sort(files)
   local out = {}
   for _, file in ipairs(files) do
@@ -240,9 +242,10 @@ end
 
 --- Load and merge every ruleset path into one flat rule list.
 ---@param ruleset_paths string[]
+---@param opts? { resolved?: boolean }  `resolved`: finished paths, nothing in them is expanded
 ---@return Rules.ParsedRule[] rules
 ---@return string[] errors  parse errors and ID collisions, in encounter order
-function M.load(ruleset_paths)
+function M.load(ruleset_paths, opts)
   local by_id = {}
   local rules = {}
   local errors = {}
@@ -258,12 +261,12 @@ function M.load(ruleset_paths)
   ---@param file string
   ---@return string
   local function canonical_of(file)
-    return vim.fs.normalize(vim.fn.fnamemodify(file, ":p"))
+    return vim.fs.normalize(vim.fn.fnamemodify(file, ":p"), { expand_env = false })
   end
 
   local retired_paths = {}
   for _, path in ipairs(ruleset_paths or {}) do
-    local found, path_err = scan(path)
+    local found, path_err = scan(path, opts and opts.resolved)
     if path_err then
       errors[#errors + 1] = path_err
     end

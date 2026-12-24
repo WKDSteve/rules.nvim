@@ -178,7 +178,7 @@ function M.check()
       info("agent settings: " .. origins(agent_set))
     end
     local errors
-    rules, errors = require("rules.engine.loader").load(res.rulesets)
+    rules, errors = require("rules.engine.loader").load(res.folders, { resolved = true })
     if #errors == 0 then
       ok(("%d rule(s) loaded from %d ruleset path(s), no errors"):format(#rules, #res.rulesets))
     else
