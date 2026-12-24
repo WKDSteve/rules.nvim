@@ -257,7 +257,7 @@ function M.open(root)
     local proposal = current()
     local finding = proposal and proposal.result.findings[1]
     if finding then
-      vim.cmd.edit(vim.fn.fnameescape(root .. "/" .. finding.file))
+      require("lib.nvim.buffer.open_literal")(root .. "/" .. finding.file)
       pcall(vim.api.nvim_win_set_cursor, 0, { finding.line, 0 })
     end
   end

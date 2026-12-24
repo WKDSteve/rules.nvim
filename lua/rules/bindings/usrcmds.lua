@@ -217,7 +217,7 @@ function M.setup()
         -- (the source file moved/deleted since the ruleset was loaded, a
         -- swapfile, an autocmd vetoing the edit) -- a raw Vim error (E37)
         -- must not surface in place of this plugin's own notify style.
-        local edit_ok, edit_err = pcall(vim.cmd.edit, vim.fn.fnameescape(rule.source_file))
+        local edit_ok, edit_err = pcall(require("lib.nvim.buffer.open_literal"), rule.source_file)
         if not edit_ok then
           notify.error(("could not open %s: %s"):format(rule.source_file, edit_err))
           return
