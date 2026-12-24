@@ -23,7 +23,7 @@ local json, code, doc, err = require("rules").run_gate_work_list("review", vim.f
 ```
 
 `json` is the canonical text (sorted keys, no whitespace: the same run gives the same bytes), `doc` the same document as
-a Lua table. On an error (a broken `.rules.json` or `.rules-waivers.json`, an unknown gate, a failing `--diff`) all three
+a Lua table. On an error (a target that is no folder, a broken `.rules.json` or `.rules-waivers.json`, an unknown gate, a failing `--diff`) all three
 are `nil` and `err` says why. `:Rules stats` is not affected.
 
 ## The document
