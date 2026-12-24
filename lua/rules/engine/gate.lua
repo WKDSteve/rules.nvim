@@ -70,6 +70,12 @@ local function add_paths(root, out, into)
   end
 end
 
+---@param res vim.SystemCompleted
+---@return boolean
+local function was_killed(res)
+  return (res.signal or 0) ~= 0
+end
+
 --- Start the two git calls behind `diff_files` WITHOUT waiting: they run in
 --- parallel to each other and to whatever the caller does next (the gate's
 --- checks); `collect()` waits for them only when the answer is needed. Both
@@ -97,9 +103,14 @@ function M.start_diff(root, git_ref)
         return nil, "git diff failed: " .. diff_spawn_err
       end
       local res = diff:wait(GIT_WAIT_MS)
-      if res.code ~= 0 then
+      -- a git a signal ended has `code` 0 and a list that stops halfway: scoped to that, a finding
+      -- in a file it did not get to would turn into a pass
+      if res.code ~= 0 or was_killed(res) then
         if untracked then
           untracked:kill(9)
+        end
+        if was_killed(res) then
+          return nil, ("git diff was ended by signal %d: the changed files are not known"):format(res.signal)
         end
         return nil, "git diff failed: " .. vim.trim((res.stderr or "") .. (res.stdout or ""))
       end
@@ -107,7 +118,11 @@ function M.start_diff(root, git_ref)
       add_paths(root, res.stdout or "", changed)
       -- Best-effort: if this fails for some reason, still scope to the tracked
       -- diff above rather than failing the whole gate over untracked-file detection.
+      -- Not when it was cut off: new files are missing then, and nobody would know.
       local ures = untracked and untracked:wait(GIT_WAIT_MS)
+      if ures and was_killed(ures) then
+        return nil, ("git ls-files was ended by signal %d: the new files are not known"):format(ures.signal)
+      end
       if ures and ures.code == 0 then
         add_paths(root, ures.stdout or "", changed)
       end
