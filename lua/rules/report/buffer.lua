@@ -72,6 +72,12 @@ function M.render(results)
     end
   end
 
+  -- `nvim_buf_set_lines` refuses a newline inside a line. A finding can carry one: a `lua_predicate` that lists
+  -- several things in its text, or a grep hit on a line with a NUL byte (`readfile` hands the NUL over as a newline).
+  for i, line in ipairs(lines) do
+    lines[i] = (line:gsub("[\r\n]+", " "))
+  end
+
   return lines
 end
 
