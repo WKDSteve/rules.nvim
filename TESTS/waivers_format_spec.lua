@@ -721,3 +721,23 @@ describe("a diff-scoped gate", function()
     assert.are.equal("2030-01-01", scoped[1].expired_waiver.expires)
   end)
 end)
+
+describe("rules.report.buffer with a finding text of several lines", function()
+  local buffer = require("rules.report.buffer")
+
+  it("renders one line per finding, so the report window can take it", function()
+    local result = {
+      rule = { id = "REL-29", severity = "critical", source_file = "x.md", source_line = 1 },
+      status = "fail",
+      findings = { { file = "/repo", line = 1, text = "uncommitted changes:\n M a.lua\r\n?? b.lua" } },
+    }
+
+    local lines = buffer.render({ result })
+
+    local buf = vim.api.nvim_create_buf(false, true)
+    local ok, err = pcall(vim.api.nvim_buf_set_lines, buf, 0, -1, false, lines)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.is_true(ok, tostring(err))
+    assert.are.equal("      /repo:1: uncommitted changes:  M a.lua ?? b.lua", lines[#lines])
+  end)
+end)
