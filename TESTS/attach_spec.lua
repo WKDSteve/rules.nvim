@@ -314,6 +314,9 @@ describe("rules-ops/1 attach", function()
       local link = run(dir, copts, { op = "attach", id = "DEP-01", upload = "u-link", name = "a.png" })
       assert.are.equal("forbidden", link.error.code)
       assert(vim.uv.fs_unlink(dir .. "/u-link"))
+    else
+      -- the junction above is judged everywhere; the link to a file is what this machine cannot make
+      print("n/a  a link to a file cannot be made here (Windows without the right to create symbolic links)")
     end
     assert.is_nil(vim.uv.fs_stat(root .. "/assets"))
   end)
