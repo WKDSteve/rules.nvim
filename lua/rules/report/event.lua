@@ -29,7 +29,7 @@ function M.data(kind, name, root, results, diff)
       failed = failed + 1
     end
   end
-  local abs = vim.fs.normalize(vim.fn.fnamemodify(root or vim.fn.getcwd(), ":p"))
+  local abs = vim.fs.normalize(vim.fn.fnamemodify(root or vim.fn.getcwd(), ":p"), { expand_env = false })
   return {
     root = (abs:gsub("([^/:])/+$", "%1")),
     kind = kind,
