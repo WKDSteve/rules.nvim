@@ -528,7 +528,7 @@ end
 ---@param path string
 ---@return string
 local function path_key(path)
-  local key = vim.fs.normalize(path)
+  local key = vim.fs.normalize(path, { expand_env = false })
   if CASE_INSENSITIVE then
     key = key:find("[\128-\255]") and vim.fn.tolower(key) or key:lower()
   end
@@ -544,7 +544,8 @@ end
 --- (the new files and the folders made for them are removed, the replaced documents put back) and `rolled_back` is
 --- set.
 ---@param root string
----@param opts? { write?: boolean, rules_dir?: string, layouts_dir?: string }
+---@param opts? { write?: boolean, rules_dir?: string, layouts_dir?: string, resolved?: boolean }  `resolved`: `root` is a
+---  finished path, nothing in it is expanded
 ---@return Rules.MigrationReport
 function M.run(root, opts)
   opts = opts or {}
@@ -563,7 +564,8 @@ function M.run(root, opts)
     problem(("layouts_dir %q %s"):format(tostring(opts.layouts_dir), layouts_why))
     return report
   end
-  local base = vim.fs.normalize(vim.fn.fnamemodify(expand_path(root), ":p")):gsub("/+$", "")
+  local start = opts.resolved and root or expand_path(root)
+  local base = vim.fs.normalize(vim.fn.fnamemodify(start, ":p"), { expand_env = false }):gsub("/+$", "")
   if vim.fn.isdirectory(base) ~= 1 then
     problem(("ruleset path %q is not a directory"):format(tostring(root)))
     return report
@@ -597,8 +599,8 @@ function M.run(root, opts)
   local ids = {}
   local claimed = {} ---@type table<string, string> path key -> the target that has it
 
-  local rules_folder = vim.fs.normalize(base .. "/" .. rules_dir)
-  local layouts_folder = vim.fs.normalize(base .. "/" .. layouts_dir)
+  local rules_folder = vim.fs.normalize(base .. "/" .. rules_dir, { expand_env = false })
+  local layouts_folder = vim.fs.normalize(base .. "/" .. layouts_dir, { expand_env = false })
 
   --- Plan a new file. Refused is a target that is not below its folder once the `..` in it are resolved (an id is
   --- checked by the rule file reader already; this is the second lock), one that does not land inside the real root (a
@@ -614,7 +616,7 @@ function M.run(root, opts)
       problem(("%s and %s would be one file on this system"):format(claimed[key], target))
     end
     claimed[key] = claimed[key] or target
-    if vim.fs.normalize(target):sub(1, #folder + 1) ~= folder .. "/" then
+    if vim.fs.normalize(target, { expand_env = false }):sub(1, #folder + 1) ~= folder .. "/" then
       problem(("%s is not below %s"):format(shown(target), folder))
     elseif not is_subpath(target, base, { realpath = true, ignore_case = CASE_INSENSITIVE }) then
       problem(("%s leaves the ruleset (a link on its way points elsewhere)"):format(target))
@@ -710,7 +712,7 @@ function M.run(root, opts)
       -- The proof on disk: the documents the generator makes are the ones just written. Every document this run
       -- replaced needs a verdict of its own: a layout the walk does not reach (a folder the walk skips, one outside
       -- the root) would give none, and "nothing was wrong" must not be read out of "nothing was looked at".
-      local results, errors = catalog.build(base, { check = true })
+      local results, errors = catalog.build(base, { check = true, resolved = true })
       local ours = {}
       for _, replacement in ipairs(replacements) do
         ours[replacement.path] = true

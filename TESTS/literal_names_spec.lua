@@ -8,6 +8,7 @@ local catalog = require("rules.engine.catalog")
 local config = require("rules.config")
 local contract = require("rules.contract")
 local loader = require("rules.engine.loader")
+local migrate = require("rules.engine.migrate")
 local rules = require("rules")
 local settings = require("rules.settings")
 
@@ -55,6 +56,9 @@ end
 local function rule_text(id)
   return ("---\nid: %s\nseverity: critical\n---\n\n#### `%s` — Pin it\n\nPin it.\n"):format(id, id)
 end
+
+local MIGRATED = "# Doc\n\n## S\n\n#### `DEP-01` — Pin it\n\n```rule\n"
+  .. 'id = "DEP-01",\nseverity = "critical",\n```\n\nText.\n'
 
 local LAYOUT = "---\nkind: layout\noutput: out/DOC.md\nfolder: out\n---\n# Doc\n\n{{rule DEP-01}}\n"
 
@@ -167,6 +171,26 @@ describe("a folder that is really called $NAME", function()
     assert.is_false(exists(literal .. "/out/OLD.md"))
   end)
 
+  it("migrate: converts the documents of the folder it was given", function()
+    write(literal .. "/DOC.md", MIGRATED)
+    write(other .. "/DOC.md", MIGRATED)
+    local before = tree(other)
+
+    local report = migrate.run(literal, { write = true, resolved = true })
+
+    assert.are.same({}, report.problems)
+    assert.are.same(before, tree(other))
+    assert.is_true(exists(literal .. "/_rules/DEP/DEP-01.md"))
+  end)
+
+  it("migrate: the folder for the layouts is the name that was given (it stands in the generated documents)", function()
+    write(literal .. "/DOC.md", MIGRATED)
+    local report = migrate.run(literal, { write = true, resolved = true, layouts_dir = "$" .. NAME .. "/l" })
+    assert.are.same({}, report.problems)
+    assert.is_true(exists(literal .. "/$" .. NAME .. "/l/DOC.md"))
+    assert.are.same({}, tree(other))
+  end)
+
   it("the vault: its rulesets are those of its own folder", function()
     make_ruleset(literal .. "/rulesets/mine")
     make_ruleset(other .. "/rulesets/foreign")
@@ -194,6 +218,39 @@ describe("a folder that is really called $NAME", function()
     assert.are.equal(literal .. "/rs", res.entries[1].folder)
     assert.is_false(res.entries[1].trusted)
     assert.is_false(settings.trust_check(res)(literal .. "/rs/_rules/DEP/DEP-01.md"))
+  end)
+
+  it("scripts/ruleset.lua works on the ruleset of its project @spawn", function()
+    for _, root in ipairs({ literal, other }) do
+      make_ruleset(root .. "/rs")
+      write(root .. "/.rules.json", '{"rulesets": ["rs"]}')
+    end
+    local before = tree(other)
+    local plugin = vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))
+    plugin = vim.fn.fnamemodify(plugin, ":p"):gsub("/$", "")
+    local function run(...)
+      local cmd = { vim.v.progpath, "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l", plugin .. "/scripts/ruleset.lua", ... }
+      return vim.system(cmd, { cwd = base, text = true, env = { [NAME] = "val" } }):wait(20000)
+    end
+    -- the value the project is typed with leads to the literal folder, and is expanded once
+    vim.env[INNER] = "$" .. NAME
+    local res = run("catalog", "--project=$" .. INNER)
+    assert.are.equal(0, res.code, (res.stdout or "") .. (res.stderr or ""))
+    assert.is_true(exists(literal .. "/rs/out/DOC.md"))
+    assert.are.same(before, tree(other))
+    write(literal .. "/m/DOC.md", MIGRATED)
+    write(other .. "/m/DOC.md", MIGRATED)
+    before = tree(other)
+    res = run("migrate", "$" .. INNER .. "/m", "--write")
+    assert.are.equal(0, res.code, (res.stdout or "") .. (res.stderr or ""))
+    assert.is_true(exists(literal .. "/m/_rules/DEP/DEP-01.md"))
+    assert.are.same(before, tree(other))
+    -- the other ruleset does not load: a check that read it would fail
+    write(other .. "/rs/_rules/DEP/DEP-02.md", "")
+    before = tree(other)
+    res = run("check", "--project=$" .. INNER, "--strict-gaps")
+    assert.are.equal(0, res.code, (res.stdout or "") .. (res.stderr or ""))
+    assert.are.same(before, tree(other))
   end)
 
   it("a path that is shown or copied is the real one", function()
