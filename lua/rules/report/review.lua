@@ -271,7 +271,12 @@ function M.open(root)
   end, "close")
 
   if require("rules.config").get().review_context_menu then
-    contextmenu.bind_buffer(buf, function()
+    contextmenu.bind_buffer(buf, function(click)
+      -- No line was hit (below the last one): every entry is about one proposal. An older lib.nvim passes nothing.
+      if click and not click.line then
+        return {}
+      end
+
       -- Moves the cursor to the proposal under the mouse pointer first (not wherever it was left), so `do_accept`/
       -- `do_waive`/`do_discard`/`do_open_finding` -- which all act on "the proposal under the cursor" via `current()`
       -- -- end up acting on the one the user actually pointed at.
