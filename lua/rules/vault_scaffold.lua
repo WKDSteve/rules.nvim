@@ -134,8 +134,8 @@ end
 ---@return boolean
 local function contained(path, dir)
   local fold = require("rules.vault_ops").fold
-  local a = fold((vim.fs.normalize(path):gsub("(.)/+$", "%1")))
-  local b = fold((vim.fs.normalize(dir):gsub("(.)/+$", "%1")))
+  local a = fold((vim.fs.normalize(path, { expand_env = false }):gsub("(.)/+$", "%1")))
+  local b = fold((vim.fs.normalize(dir, { expand_env = false }):gsub("(.)/+$", "%1")))
   return a == b or a:sub(1, #b + 1) == b .. "/"
 end
 
@@ -245,7 +245,7 @@ function M.check_target(dir, name)
   end
   -- required here, not at the top: loading `lib.nvim.fs.roots` exports environment variables, which `setup()` must not
   local expanded = require("lib.nvim.cross.fs.expand_path")(vim.trim(dir))
-  local root = vim.fs.normalize(vim.fn.fnamemodify(expanded, ":p")):gsub("(.)/+$", "%1")
+  local root = vim.fs.normalize(vim.fn.fnamemodify(expanded, ":p"), { expand_env = false }):gsub("(.)/+$", "%1")
   if root:match("^%a:/?$") or root == "/" then
     return nil, "refusing to use a drive or filesystem root as a vault: " .. root
   end
@@ -340,11 +340,11 @@ local function listing(root, name)
     return "unreadable"
   end
   local fold = require("rules.vault_ops").fold
-  local want = fold(vim.fs.normalize(root .. "/rulesets/" .. name))
+  local want = fold(vim.fs.normalize(root .. "/rulesets/" .. name, { expand_env = false }))
   for _, entry in ipairs(list) do
     if type(entry) == "string" then
       local absolute = entry:match("^/") or entry:match("^%a:")
-      local path = vim.fs.normalize(absolute and entry or (root .. "/" .. entry))
+      local path = vim.fs.normalize(absolute and entry or (root .. "/" .. entry), { expand_env = false })
       if entry == "@vault/" .. name or fold(path) == want then
         return "listed"
       end

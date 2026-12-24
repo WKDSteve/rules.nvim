@@ -32,7 +32,7 @@ local function real_of(path)
   while true do
     local real = vim.uv.fs_realpath(head)
     if real then
-      local out = vim.fs.normalize(real)
+      local out = vim.fs.normalize(real, { expand_env = false })
       for i = #rest, 1, -1 do
         out = out:gsub("/+$", "") .. "/" .. rest[i]
       end
@@ -53,7 +53,7 @@ end
 ---@param path string
 ---@return string
 local function key_of(path)
-  local key = (real_of(vim.fs.normalize(path)):gsub("/+$", ""))
+  local key = (real_of(vim.fs.normalize(path, { expand_env = false })):gsub("/+$", ""))
   if CASE_INSENSITIVE then
     key = vim.fn.tolower(key)
   end
