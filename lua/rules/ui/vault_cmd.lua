@@ -111,7 +111,7 @@ end
 ---@field win integer
 ---@field buf integer
 ---@field folder string         where relative paths start
----@field cursor integer[]|nil  (1,0)-based; nil: the line was changed or deleted since, or the buffer is gone
+---@field cursor integer[]|nil  (1,0)-based; nil: the line was replaced or deleted since, or the buffer is gone or was read again
 
 ---@return Rules.VaultCmd.Asked
 local function asked_here()
@@ -125,31 +125,52 @@ end
 
 local asked_ns = vim.api.nvim_create_namespace("rules.vault_cmd.asked")
 
----Hold the line of `asked` while a question is open. The returned function lets go of it and brings `asked.cursor` up to
----date: the line may have moved, but not have been changed.
----(To be replaced by `lib.nvim.buffer.hold`, which does this for every plugin.)
+---Hold the line of `asked` while a question is open. The returned function lets go of it and brings `asked.cursor`
+---up to date: the line may have moved or been typed in, but not have been replaced, and not have been read again.
+---(A copy of `lib.nvim.buffer.hold`, for a place only; that one replaces it as soon as lib's ci-verified has it.)
 ---@param asked Rules.VaultCmd.Asked
 ---@return fun()
 local function hold_line(asked)
-  local lnum, col = asked.cursor[1], asked.cursor[2]
-  local text = vim.api.nvim_buf_get_lines(asked.buf, lnum - 1, lnum, false)[1] or ""
-  local mark = vim.api.nvim_buf_set_extmark(asked.buf, asked_ns, lnum - 1, 0, {
-    end_row = lnum - 1,
-    end_col = #text,
+  local buf, row, col = asked.buf, asked.cursor[1] - 1, asked.cursor[2]
+  local length = #(vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or "")
+  local place = vim.api.nvim_buf_set_extmark(buf, asked_ns, row, math.min(col, length), {})
+  -- A mark without length is not removed with the text around it, so a second one covers the line. An empty line has
+  -- no text to cover: 0.12 removes a mark over its line break only with the line, 0.11 one over nothing.
+  local line_end = { row, length }
+  if length == 0 and vim.fn.has("nvim-0.12") == 1 then
+    line_end = { row + 1, 0 }
+  end
+  local line = vim.api.nvim_buf_set_extmark(buf, asked_ns, row, 0, {
+    end_row = line_end[1],
+    end_col = line_end[2],
+    right_gravity = false,
+    end_right_gravity = true,
     invalidate = true,
+    undo_restore = false,
+  })
+  -- Marks outlive a buffer that is read again (`:edit!`, `:checktime`), at places that mean nothing any more.
+  local released, read_again = false, false
+  local function on_reload()
+    read_again = true
+  end
+  vim.api.nvim_buf_attach(buf, false, {
+    on_reload = on_reload,
+    on_detach = on_reload,
+    on_lines = function()
+      return released -- true detaches
+    end,
   })
   return function()
-    asked.cursor = nil
-    if not vim.api.nvim_buf_is_loaded(asked.buf) then
+    released, asked.cursor = true, nil
+    if not vim.api.nvim_buf_is_loaded(buf) then
       return
     end
-    local pos = vim.api.nvim_buf_get_extmark_by_id(asked.buf, asked_ns, mark, { details = true })
-    vim.api.nvim_buf_del_extmark(asked.buf, asked_ns, mark)
-    if not pos[1] or pos[3].invalid then
-      return
-    end
-    if vim.api.nvim_buf_get_lines(asked.buf, pos[1], pos[1] + 1, false)[1] == text then
-      asked.cursor = { pos[1] + 1, col }
+    local at = vim.api.nvim_buf_get_extmark_by_id(buf, asked_ns, place, {})
+    local covered = vim.api.nvim_buf_get_extmark_by_id(buf, asked_ns, line, {})
+    vim.api.nvim_buf_del_extmark(buf, asked_ns, place)
+    vim.api.nvim_buf_del_extmark(buf, asked_ns, line)
+    if not read_again and at[1] and covered[1] then
+      asked.cursor = { at[1] + 1, at[2] }
     end
   end
 end
