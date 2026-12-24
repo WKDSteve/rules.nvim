@@ -432,7 +432,9 @@ unless its folder is in `setup({ trust = { ... } })` (headless: `--trust=<dir>`,
 ```
 
 `--diff=<git-ref>` scopes to that diff (tracked changes + untracked new
-files). A finding whose file the diff never touched is dropped, and a rule
+files). A finding whose file the diff never touched is dropped (a finding
+about a folder, such as a `file_absent` on a directory, is touched when a
+changed file lies in it), and a rule
 left with zero findings reports `pass` — a diff-scoped gate answers "did
 this change introduce a problem", not "does this repo have any standing
 problems" (that's what an unscoped gate, or `:Rules check`, is for). A

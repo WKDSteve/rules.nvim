@@ -224,4 +224,23 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     assert.are.equal("error", scoped[1].status)
     assert.are.same({ finding }, scoped[1].findings)
   end)
+
+  it("keeps a finding about a folder the diff put files into", function()
+    local dir = git_repo()
+    vim.fn.mkdir(dir .. "/dist/deep", "p")
+    vim.fn.writefile({ "x" }, dir .. "/dist/deep/a.js")
+    vim.fn.mkdir(dir .. "/old", "p")
+    local results = {
+      { rule = { id = "X-01" }, status = "fail", findings = { { file = dir .. "/dist", line = 1, text = "d" } } },
+      { rule = { id = "X-02" }, status = "fail", findings = { { file = dir .. "/old", line = 1, text = "o" } } },
+      { rule = { id = "X-03" }, status = "fail", findings = { { file = dir, line = 1, text = "repo wide" } } },
+    }
+
+    local scoped = gate.scope_to_diff(results, assert(gate.diff_files(dir, "HEAD")), dir)
+
+    assert.are.equal("fail", scoped[1].status)
+    -- a folder the diff did not touch, and a verdict about the whole repository, stay out as before
+    assert.are.equal("pass", scoped[2].status)
+    assert.are.equal("pass", scoped[3].status)
+  end)
 end)
