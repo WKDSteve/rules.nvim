@@ -119,6 +119,17 @@ local function run_opts(res)
   }
 end
 
+--- Why `root` cannot be checked, or nil. A folder that does not exist holds no file, so every `grep` and
+--- `file_absent` rule would pass over it: a typo in the path of a CI run would look green.
+---@param root string
+---@return string|nil err
+local function target_error(root)
+  if vim.fn.isdirectory(root) == 1 then
+    return nil
+  end
+  return ("%s is not a directory: nothing was checked"):format(root)
+end
+
 --- Shared by `check_family`/`check_family_json`: load rules and this root's
 --- waivers (`.rules-waivers.json`, see `docs/BINDINGS.md`), then run one
 --- family. Warns when `family_prefix` matches zero loaded rules -- a family
@@ -129,11 +140,15 @@ end
 ---@param family_prefix string
 ---@param path string|nil
 ---@return Rules.Result[]|nil results
----@return string|nil err  the settings of the project cannot be used, or its waivers file
+---@return string|nil err  the target is no folder, or the settings or the waivers file of the project cannot be used
 ---@return string[]|nil expired  the waivers that ran out
 ---@return Rules.Settings|nil res  the settings of the run (its rulesets, for the work list)
 local function run_family(family_prefix, path)
   local root = path or vim.fn.getcwd()
+  local bad_target = target_error(root)
+  if bad_target then
+    return nil, bad_target
+  end
   local rules, err, res = load(root)
   if not rules then
     return nil, err
@@ -159,6 +174,10 @@ end
 ---@return string[]|nil families  the families of the gate
 local function run_gate_results(gate_name, path, diff_ref)
   local root = path or vim.fn.getcwd()
+  local bad_target = target_error(root)
+  if bad_target then
+    return nil, bad_target
+  end
   local res, settings_err = settings_for(root)
   if settings_err then
     return nil, settings_err

@@ -303,3 +303,30 @@ describe("a gate narrowed to a diff, with a git that is killed", function()
     assert.matches("git ls%-files was ended by signal 9", err)
   end)
 end)
+
+describe("rules.check_family_json and run_gate_json on a target that is no folder", function()
+  it("says so instead of passing every rule", function()
+    local dir = tmp_dir()
+    write_file(dir, "a.md", {
+      "```rule",
+      'id = "SEC-01",',
+      'severity = "critical",',
+      'check = { type = "grep", pattern = "x" },',
+      "```",
+    })
+    config.setup({ rulesets = { dir }, gates = { g = { "SEC" } } })
+
+    for _, target in ipairs({ dir .. "/no-such-folder", dir .. "/a.md" }) do
+      local json, code, results, err = rules.check_family_json("SEC", target)
+      assert.is_nil(json)
+      assert.is_nil(code)
+      assert.is_nil(results)
+      assert.is_truthy(err:find("is not a directory", 1, true), err)
+
+      local gjson, gcode, _, gerr = rules.run_gate_json("g", target)
+      assert.is_nil(gjson)
+      assert.is_nil(gcode)
+      assert.is_truthy(gerr:find("is not a directory", 1, true), gerr)
+    end
+  end)
+end)
