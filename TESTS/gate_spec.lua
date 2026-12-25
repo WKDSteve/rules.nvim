@@ -270,6 +270,19 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     assert.are.equal("pass", scoped[5].status)
   end)
 
+  it("looks a relative file up below the checked folder, not only below the cwd", function()
+    local dir = tmp_dir()
+    local changed_path = vim.fs.normalize(vim.fn.fnamemodify(dir .. "/area/note.md", ":p"))
+    local touched = { file = "area/note.md", line = 1, text = "in the diff" }
+    local other = { file = "area/other.md", line = 1, text = "not in the diff" }
+    local results = { { rule = { id = "X-01" }, status = "fail", findings = { touched, other } } }
+
+    local scoped = gate.scope_to_diff(results, { [changed_path] = true }, dir)
+
+    assert.are.equal("fail", scoped[1].status)
+    assert.are.same({ touched }, scoped[1].findings)
+  end)
+
   it("refuses a value that is a path and no ref, instead of an empty diff", function()
     local dir = git_repo()
     vim.fn.mkdir(dir .. "/docs", "p")

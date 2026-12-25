@@ -186,6 +186,13 @@ local function folders_of(root, changed)
   return folders
 end
 
+--- Whether a finding's `file` is relative (no drive, no leading separator, no `~`).
+---@param path string
+---@return boolean
+local function is_relative(path)
+  return not (path:match("^%a:") or path:match("^[~/]") or path:byte() == 92)
+end
+
 --- Narrow a run's results to only the findings that touch a changed file.
 --- A rule whose findings are all outside the diff reports "pass" instead --
 --- deliberate: a diff-scoped review answers "did this change introduce a
@@ -199,18 +206,25 @@ end
 ---@param changed table<string, true>
 ---@param root? string  the checked folder; with it, a finding about a folder below it counts as touched when a
 ---   changed file lies in that folder (a `file_absent` on a directory the diff brought in), and a finding about the
----   checked folder itself is known to be one without a file
+---   checked folder itself is known to be one without a file, and a relative `file` is also looked up below it
 ---@return Rules.Result[]
 function M.scope_to_diff(results, changed, root)
   local folders = root and folders_of(root, changed) or {}
   local top = root and absolute(root)
+  local function inside(path)
+    return path == top or changed[path] or folders[path]
+  end
   local scoped = {}
   for _, res in ipairs(results) do
     if res.status == "fail" then
       local kept = {}
       for _, f in ipairs(res.findings) do
-        local path = absolute(f.file)
-        if f.file == "" or path == top or changed[path] or folders[path] then
+        -- a predicate may name its file relative to the checked folder, which need not be the cwd
+        if
+          f.file == ""
+          or inside(absolute(f.file))
+          or (top and is_relative(f.file) and inside(absolute(top .. "/" .. f.file)))
+        then
           kept[#kept + 1] = f
         end
       end
