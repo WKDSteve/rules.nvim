@@ -3,6 +3,7 @@
 -- section after it): each is typed on the command line with the setup of the nvim config on a fixture vault
 -- (TESTS/sheets/_bindings.lua), the questions are answered as a person answers them (the button dialog of
 -- lib.nvim's kit, which looks like ui.nvim's, `n` and `y` its keys), and the sheet reads the files the command wrote.
+-- With ui.nvim's own dialog: rules-real-ui.sheet.lua; the form of :Rules new filled in: rules-new-form.sheet.lua.
 
 local steps = {
   {
@@ -156,9 +157,4 @@ return {
   engine = "rpc",
   sizes = { { rows = 30, cols = 120 } },
   steps = steps,
-  manual = {
-    "In the real config: the questions of :Rules retire, reinstate and unwaive come as ui.nvim's button dialog "
-      .. "(No focused, n/y as keys); the sheet sees lib.nvim's copy of the kit",
-    ":Rules new DEP (the form): fill in title and severity, <C-s> shows what would be made and asks, the rule is made",
-  },
 }

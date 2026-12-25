@@ -17,7 +17,18 @@ return {
   timeouts = { case_ms = 30000, file_ms = 300000 },
   -- TESTS/vault_ci_spec.lua: the opt-in run against the real rulesets names its two folders in these variables.
   -- TESTS/contract_spec.lua: RULES_UPDATE_GOLDEN=1 rewrites the golden files of schemas/rules-export/1/golden.
-  env_allow = { "RULES_REAL_LUA", "RULES_REAL_NATIVE", "RULES_REAL_GO", "RULES_UPDATE_GOLDEN" },
+  -- *_NVIM_DIR: where TESTS/sheets/_real.lua finds the real plugins of the rules-real-*.sheet.lua (a skip without them).
+  env_allow = {
+    "RULES_REAL_LUA",
+    "RULES_REAL_NATIVE",
+    "RULES_REAL_GO",
+    "RULES_UPDATE_GOLDEN",
+    "UI_NVIM_DIR",
+    "PICKERS_NVIM_DIR",
+    "SNACKS_NVIM_DIR",
+    "FILETREE_NVIM_DIR",
+    "TASKS_NVIM_DIR",
+  },
   -- Guards (docs/GUARDS.md of testing.nvim). The suite is clean for these, so they raise errors.
   guards = {
     fs = "error",
