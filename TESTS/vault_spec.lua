@@ -413,6 +413,31 @@ describe("rules.vault", function()
       assert.is_truthy(line_with(lines, "agent settings: batch_size (project)"))
     end)
 
+    it("names a lib.nvim without fs.path_glob and still ends", function()
+      local glob = "lib.nvim.fs.path_glob"
+      local names = { glob, "rules.engine.waivers", "rules.engine.verdicts" }
+      local loaded, preload = {}, package.preload[glob]
+      for _, name in ipairs(names) do
+        loaded[name], package.loaded[name] = package.loaded[name], nil
+      end
+      package.preload[glob] = function()
+        error("module '" .. glob .. "' not found")
+      end
+      config.setup({ vault = make_vault() })
+
+      local ended, lines = pcall(health, tmp_dir())
+
+      package.preload[glob] = preload
+      for _, name in ipairs(names) do
+        package.loaded[name] = loaded[name]
+      end
+      assert.is_true(ended, tostring(lines))
+      assert.is_truthy(line_with(lines, "error: lib.nvim.fs.path_glob missing"))
+      assert.is_truthy(line_with(lines, "ok: 3 rule(s) loaded"))
+      assert.is_nil(line_with(lines, "start: rules.nvim: waivers"))
+      assert.is_truthy(line_with(health(tmp_dir()), "ok: lib.nvim.fs.path_glob"))
+    end)
+
     it("says nothing about verdicts in a project that keeps none", function()
       config.setup({ vault = make_vault() })
 

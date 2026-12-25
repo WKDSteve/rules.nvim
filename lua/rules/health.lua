@@ -117,8 +117,8 @@ function M.check()
     return
   end
 
-  -- LUA-05: lib.nvim itself is a hard dependency, but these two submodules
-  -- are recent enough (2026-07-16) that an older lib.nvim checkout could
+  -- LUA-05: lib.nvim itself is a hard dependency, but these submodules
+  -- are recent enough (the first two 2026-07-16, path_glob 2026-12-25) that an older lib.nvim checkout could
   -- plausibly predate them -- a bare `require` failure deep inside
   -- fswalk.lua/parser.lua would otherwise surface as a cryptic
   -- "module not found" at first actual use, not here where it's
@@ -137,6 +137,15 @@ function M.check()
     error_(
       "lib.lua.error missing -- ruleset/waiver parsing will fail",
       { "Update lib.nvim (this submodule is required since rules.nvim's ERR-05/06 fix)" }
+    )
+  end
+  local has_path_glob = pcall(require, "lib.nvim.fs.path_glob")
+  if has_path_glob then
+    ok("lib.nvim.fs.path_glob -- the globs of a waiver's paths")
+  else
+    error_(
+      'lib.nvim.fs.path_glob missing -- `require("rules")` fails, and with it setup() and :Rules',
+      { "Update lib.nvim (rules.nvim reads the globs of waivers with this submodule)" }
     )
   end
 
@@ -189,7 +198,8 @@ function M.check()
     end
   end
 
-  if #rules > 0 then
+  -- waivers and verdicts cannot be loaded without it (reported above)
+  if #rules > 0 and has_path_glob then
     start("rules.nvim: waivers")
     local waivers = require("rules.engine.waivers")
     local repo_waivers, werr = waivers.load_entries(vim.fn.getcwd())
