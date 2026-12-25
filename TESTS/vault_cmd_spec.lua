@@ -872,6 +872,35 @@ describe(":RulesVault", function()
       assert_undisturbed()
     end)
 
+    it("open shows the document in the window it was typed in", function()
+      ask_and_leave("RulesVault open catalogs")
+      answer()
+      assert.are.equal(asked_win, vim.api.nvim_get_current_win())
+      assert.are.equal(real(lua .. "/Dependencies.md"), real(vim.api.nvim_buf_get_name(0)))
+      assert.are.equal(other_buf, vim.api.nvim_win_get_buf(other_win))
+    end)
+
+    it("open replaces no buffer when its window is closed or shows another one", function()
+      local gone = {
+        function()
+          vim.api.nvim_win_close(asked_win, true)
+        end,
+        function()
+          vim.api.nvim_win_set_buf(asked_win, vim.api.nvim_create_buf(true, false))
+        end,
+      }
+      for _, go in ipairs(gone) do
+        vim.api.nvim_set_current_win(origin_win)
+        notes = {}
+        ask_and_leave("RulesVault open catalogs")
+        go()
+        answer()
+        assert_undisturbed()
+        assert.is_true(told("closed or shows another buffer", vim.log.levels.WARN))
+        assert.is_true(told("Dependencies.md", vim.log.levels.WARN))
+      end
+    end)
+
     it("clipboard and cdx --rel are relative to the file they were typed in", function()
       ask_and_leave("RulesVault clipboard --rel")
       answer()

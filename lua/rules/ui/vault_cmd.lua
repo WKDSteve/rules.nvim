@@ -257,9 +257,29 @@ end
 
 -- ── the places a path goes to ────────────────────────────────────────────────────────
 
+---Go back to the window the verb was typed in, to open `path` there. False, and said, when it is closed or shows
+---another buffer: `path` would replace one nobody asked about.
+---@param asked Rules.VaultCmd.Asked
 ---@param path string
----@param line? integer
-local function open_file(path, line)
+---@return boolean
+local function back_to(asked, path)
+  if not vim.api.nvim_win_is_valid(asked.win) or vim.api.nvim_win_get_buf(asked.win) ~= asked.buf then
+    notify.warn(("not opened, the window it was asked in is closed or shows another buffer: %s"):format(path))
+    return false
+  end
+  if vim.api.nvim_get_current_win() ~= asked.win then
+    vim.api.nvim_set_current_win(asked.win)
+  end
+  return true
+end
+
+---@param path string
+---@param line integer|nil
+---@param asked Rules.VaultCmd.Asked
+local function open_file(path, line, asked)
+  if not back_to(asked, path) then
+    return
+  end
   -- the path reaches `:edit` as one word: no `%` or `#` of it is expanded (a folder called `a#b`)
   local ok, err = require("rules.util.edit").path(path)
   if not ok then
@@ -272,7 +292,8 @@ local function open_file(path, line)
 end
 
 ---@param dir string
-local function open_explorer(dir)
+---@param asked Rules.VaultCmd.Asked
+local function open_explorer(dir, asked)
   if M.explorer_open then
     M.explorer_open(dir)
     return
@@ -283,6 +304,9 @@ local function open_explorer(dir)
     if ok then
       return
     end
+  end
+  if not back_to(asked, dir) then
+    return
   end
   local ok, err = require("rules.util.edit").path(dir)
   if not ok then
@@ -346,16 +370,16 @@ end
 ---`:RulesVault open [<ruleset>|<ID>|<FAMILY>] [<part>]`
 ---@param ctx table
 function M.open(ctx)
-  with_target(ctx, function(vctx, target, rs)
+  with_target(ctx, function(vctx, target, rs, asked)
     local list = subjects(vctx, target, rs)
     if not list then
       return
     end
     local function go(subject)
       if subject.dir then
-        open_explorer(subject.path)
+        open_explorer(subject.path, asked)
       else
-        open_file(subject.path, subject.line)
+        open_file(subject.path, subject.line, asked)
       end
     end
     if #list == 1 then
@@ -439,7 +463,7 @@ end
 ---@param ctx table
 ---@param action "files"|"grep"
 local function pick(ctx, action)
-  with_target(ctx, function(vctx, target, rs)
+  with_target(ctx, function(vctx, target, rs, asked)
     local roots, query, err = ops.search_roots(vctx, target, rs)
     if not roots then
       notify.warn(tostring(err))
@@ -448,7 +472,7 @@ local function pick(ctx, action)
     local command, engine = pickers_backend()
     if not command then
       notify.warn("pickers.nvim is not available: opening the folder in the explorer instead")
-      open_explorer(roots[1])
+      open_explorer(roots[1], asked)
       return
     end
     local name = target.name or (target.ruleset and target.ruleset.name) or (rs and rs.name) or "rules"
