@@ -186,6 +186,13 @@ COMMANDS                                                        *rules-commands*
     cursor: `a` accept (writes .rules-verdicts.json, as g:rules_by or the user
     name), `w` waive a violation (asks for the reason), `x` discard, <CR> open
     the first finding, `q` close. There is no key for all of them.
+    <RightMouse> opens a menu of the same four on the proposal under the
+    pointer; setup({ review_context_menu = false }) switches the menu off
+    (default true; a setup() option only).
+
+                                                               *:Rules_messages*
+:Rules messages
+    This plugin's notify history (toast and |:messages| log).
 
                                                                 *:Rules_catalog*
 :Rules catalog [{path}]
@@ -410,6 +417,22 @@ group this plugin does not have, a value of the wrong type and two actions on
 one key are warned about by setup(), never ignored silently. `keys` is a
 setup() option only; in a `.rules.json` it is an unknown key. See
 docs/CONFIG.md.
+
+==============================================================================
+EVENT                                                              *RulesChecked*
+
+After |:Rules_check| and |:Rules_gate| (and require("rules").check_family /
+run_gate) reported, `User RulesChecked` fires with `data`: root (the checked
+folder), kind ("family"|"gate"), name, verdict ("red" when a critical rule
+failed or could not run, else "green"), failed (count), diff (the --diff ref
+of a gate, if any). --format=json / work-list and the command line send
+nothing. >lua
+
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "RulesChecked",
+      callback = function(ev) vim.print(ev.data) end,
+    })
+<
 
 ==============================================================================
 GATES                                                             *rules-gates*
