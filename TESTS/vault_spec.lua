@@ -397,7 +397,9 @@ describe("rules.vault", function()
     end)
 
     it("shows that a project file was loaded and which settings came from where", function()
+      -- the check names the cwd, which is a resolved path: the temp folder may be behind a link
       local project = tmp_dir()
+      project = vim.uv.fs_realpath(project) or project
       write_raw(project .. "/.rules.json", vim.json.encode({ gates = { release = { "DEP" } }, agent = { batch_size = 3 } }))
       local vault = make_vault()
       config.setup({ vault = vault })
