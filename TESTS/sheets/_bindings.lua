@@ -15,7 +15,8 @@
 --
 -- What stays a stand-in: the clipboard (`g:clipboard` is a provider that records into `_G.clip`, so the `+` register
 -- works as on a desktop) and pickers.nvim (`pickers.command` and `pickers.engines` record what `find`/`grep` hand
--- over into `_G.picked`; the real pickers are the business of pickers.nvim's sheets). The messages are the real
+-- over into `_G.picked`; the real pickers are the business of pickers.nvim's sheets). A sheet that brings the real one
+-- says so before the `dofile`: `_G.fx_real = { clipboard = true, pickers = true }`. The messages are the real
 -- toasts of lib.nvim; `_G.said(pattern)` reads their history (source "rules").
 
 -- luacheck: globals vim
@@ -104,7 +105,8 @@ _G.fx = { tmp = tmp, vault = vault, lua = lua, native = native, project = projec
 
 -- the clipboard: a provider that records, so `+` works as with a real one
 _G.clip = {}
-vim.g.clipboard = {
+local real = _G.fx_real or {}
+local recorder = {
   name = "sheet",
   copy = {
     ["+"] = function(lines)
@@ -124,18 +126,24 @@ vim.g.clipboard = {
   },
 }
 
+if not real.clipboard then
+  vim.g.clipboard = recorder
+end
+
 -- pickers.nvim: what `:RulesVault find|grep` hand over
 _G.picked = {}
-package.loaded["pickers.command"] = {
-  dispatch = function(action, source)
-    _G.picked[#_G.picked + 1] = { action = action, source = source }
-  end,
-}
-package.loaded["pickers.engines"] = {
-  load = function()
-    return { name = "recorder" }
-  end,
-}
+if not real.pickers then
+  package.loaded["pickers.command"] = {
+    dispatch = function(action, source)
+      _G.picked[#_G.picked + 1] = { action = action, source = source }
+    end,
+  }
+  package.loaded["pickers.engines"] = {
+    load = function()
+      return { name = "recorder" }
+    end,
+  }
+end
 
 vim.cmd.cd(project)
 -- `_G.fx_setup` (set by the step before the `dofile`): what a feature sheet adds to the setup, `agent` for instance
@@ -234,6 +242,34 @@ function _G.git(dir, args)
   local done = vim.system(argv, { text = true }):wait(30000)
   assert(done.code == 0, ("git %s: %s"):format(table.concat(args, " "), done.stderr or ""))
   return done.stdout or ""
+end
+
+---The screen as text, one row per line (the toasts and pickers are floats: only the screen shows them all).
+---@return string
+function _G.screen()
+  vim.cmd("redraw")
+  local rows = {}
+  for row = 1, vim.o.lines do
+    local cells = {}
+    for col = 1, vim.o.columns do
+      cells[#cells + 1] = vim.fn.screenstring(row, col)
+    end
+    rows[#rows + 1] = table.concat(cells)
+  end
+  return table.concat(rows, "\n")
+end
+
+---The label of the focused button of the button dialog, read from its highlight (`KitSelection`).
+---@return string|nil
+function _G.focused()
+  local buf = vim.api.nvim_get_current_buf()
+  for _, ns in pairs(vim.api.nvim_get_namespaces()) do
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })) do
+      if m[4].hl_group == "KitSelection" and m[4].end_col then
+        return vim.trim(vim.api.nvim_buf_get_text(buf, m[2], m[3], m[4].end_row or m[2], m[4].end_col, {})[1])
+      end
+    end
+  end
 end
 
 ---The lines of the current buffer, joined.

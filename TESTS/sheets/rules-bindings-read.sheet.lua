@@ -174,8 +174,9 @@ return {
   engine = "rpc",
   sizes = { { rows = 30, cols = 120 } },
   steps = steps,
+  -- that they answer within seconds: rules-answer-time.sheet.lua
   manual = {
-    "In the real config (rulesets = the lua ruleset of $RULES_VAULT): :Rules stats, :Rules check --family=ERR and "
-      .. ":Rules gate review answer within a few seconds and the report reads well",
+    "In the real config (rulesets = the lua ruleset of $RULES_VAULT): the reports of :Rules stats, :Rules check "
+      .. "--family=ERR and :Rules gate review read well",
   },
 }

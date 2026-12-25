@@ -3,7 +3,8 @@
 -- the nvim config on a fixture vault (TESTS/sheets/_bindings.lua), and the sheet reads where it went -- the buffer it
 -- opened, the + register, the text at the cursor, what reached the picker, the tree, the files of a new vault.
 -- The clipboard is a recording provider and pickers.nvim a recorder (_bindings.lua): that the real picker draws what
--- it is handed is the business of pickers.nvim.
+-- it is handed is the business of pickers.nvim. The same commands with the real pickers.nvim, filetree.nvim and system
+-- clipboard: rules-real-pickers, rules-real-filetree and rules-real-clipboard.
 
 local steps = {
   {
@@ -152,8 +153,4 @@ return {
   engine = "rpc",
   sizes = { { rows = 30, cols = 120 } },
   steps = steps,
-  manual = {
-    "In the real config: :RulesVault find and grep open pickers.nvim's picker on the roots named (snacks), "
-      .. ":RulesVault open DEP opens the folder in :Filetree, and the + register reaches the system clipboard",
-  },
 }
