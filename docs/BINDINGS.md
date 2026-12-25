@@ -447,10 +447,12 @@ left with zero findings reports `pass` — a diff-scoped gate answers "did
 this change introduce a problem", not "does this repo have any standing
 problems" (that's what an unscoped gate, or `:Rules check`, is for). A
 finding that isn't tied to one specific file (e.g. a repo-wide `git status`
-check) can never be "inside" a diff, so `--diff` always reports it `pass` —
-scope a rule like that to an unscoped gate instead. A check that could not
-run (status `error`) is never narrowed: it judged no file, so `--diff` keeps
-it an error.
+check, which names the checked folder) can be neither inside nor outside a
+diff, so `--diff` keeps it: the rule reports `fail` with that finding, and a
+`critical` one makes the exit code `1`. Leave a rule like that out of a gate
+you run with `--diff` when its verdict is not about the change. A check that
+could not run (status `error`) is never narrowed either: it judged no file,
+so `--diff` keeps it an error.
 
 ## The event `RulesChecked`
 
