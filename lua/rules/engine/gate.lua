@@ -192,25 +192,29 @@ end
 --- problem", not "does this repo have any standing problems", which is what
 --- an unscoped `:Rules check`/the `release` gate are for. An "error" stays
 --- as it is: a check that could not run judged no file, so no diff can make
---- it a pass.
+--- it a pass. So does a finding without a file (one about `root` itself, one
+--- with an empty `file`, a fail that lists no finding at all): nobody can say
+--- it lies outside the diff, so it is named instead of counted as passed.
 ---@param results Rules.Result[]
 ---@param changed table<string, true>
 ---@param root? string  the checked folder; with it, a finding about a folder below it counts as touched when a
----   changed file lies in that folder (a `file_absent` on a directory the diff brought in)
+---   changed file lies in that folder (a `file_absent` on a directory the diff brought in), and a finding about the
+---   checked folder itself is known to be one without a file
 ---@return Rules.Result[]
 function M.scope_to_diff(results, changed, root)
   local folders = root and folders_of(root, changed) or {}
+  local top = root and absolute(root)
   local scoped = {}
   for _, res in ipairs(results) do
     if res.status == "fail" then
       local kept = {}
       for _, f in ipairs(res.findings) do
         local path = absolute(f.file)
-        if changed[path] or folders[path] then
+        if f.file == "" or path == top or changed[path] or folders[path] then
           kept[#kept + 1] = f
         end
       end
-      if #kept > 0 then
+      if #kept > 0 or #res.findings == 0 then
         scoped[#scoped + 1] = vim.tbl_extend("force", res, { findings = kept })
       else
         -- the note of an expired waiver stays: it is a fact about the waiver file, not about the diff

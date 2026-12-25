@@ -233,15 +233,41 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     local results = {
       { rule = { id = "X-01" }, status = "fail", findings = { { file = dir .. "/dist", line = 1, text = "d" } } },
       { rule = { id = "X-02" }, status = "fail", findings = { { file = dir .. "/old", line = 1, text = "o" } } },
-      { rule = { id = "X-03" }, status = "fail", findings = { { file = dir, line = 1, text = "repo wide" } } },
     }
 
     local scoped = gate.scope_to_diff(results, assert(gate.diff_files(dir, "HEAD")), dir)
 
     assert.are.equal("fail", scoped[1].status)
-    -- a folder the diff did not touch, and a verdict about the whole repository, stay out as before
+    -- a folder the diff did not touch stays out
     assert.are.equal("pass", scoped[2].status)
-    assert.are.equal("pass", scoped[3].status)
+  end)
+
+  it("names a finding without a file instead of counting it as passed", function()
+    local dir = tmp_dir()
+    local repo_wide = { file = dir, line = 1, text = "repo wide" }
+    local trailing_slash = { file = dir .. "/", line = 1, text = "repo wide" }
+    local no_name = { file = "", line = 1, text = "no name" }
+    local outside = { file = dir .. "/untouched.lua", line = 1, text = "old" }
+    local results = {
+      { rule = { id = "X-01" }, status = "fail", findings = { repo_wide } },
+      { rule = { id = "X-02" }, status = "fail", findings = { outside, trailing_slash } },
+      { rule = { id = "X-03" }, status = "fail", findings = { no_name } },
+      { rule = { id = "X-04" }, status = "fail", findings = {} },
+      { rule = { id = "X-05" }, status = "fail", findings = { outside } },
+    }
+
+    local scoped = gate.scope_to_diff(results, {}, dir)
+
+    assert.are.equal("fail", scoped[1].status)
+    assert.are.same({ repo_wide }, scoped[1].findings)
+    -- only the finding that has a file is judged by the diff
+    assert.are.equal("fail", scoped[2].status)
+    assert.are.same({ trailing_slash }, scoped[2].findings)
+    assert.are.equal("fail", scoped[3].status)
+    assert.are.same({ no_name }, scoped[3].findings)
+    -- a predicate that only answers `false` names nothing, and is no pass either
+    assert.are.equal("fail", scoped[4].status)
+    assert.are.equal("pass", scoped[5].status)
   end)
 
   it("refuses a value that is a path and no ref, instead of an empty diff", function()
