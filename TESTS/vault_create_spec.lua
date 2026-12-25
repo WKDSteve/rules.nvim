@@ -712,6 +712,9 @@ describe(":RulesVault create", function()
       f:write("ref: refs/heads/main\n")
       f:close()
       ui(true)
+      -- with `$GIT_CONFIG_GLOBAL` set (TESTS/isolate.lua) the plan asks git; git is a stand-in here
+      local global = vim.env.GIT_CONFIG_GLOBAL
+      vim.env.GIT_CONFIG_GLOBAL = nil
       local ok, err = pcall(run, "RulesVault create " .. in_command(root) .. " --git")
       local question = asked[1] and asked[1].question or ""
       vim.fn.delete(base .. "/.git", "rf")
@@ -719,6 +722,7 @@ describe(":RulesVault create", function()
       asked_git = {}
       local ok2, err2 = pcall(run, "RulesVault create " .. in_command(root .. "-2") .. " --yes --git")
       git.run, vim.fn.executable = original, original_executable
+      vim.env.GIT_CONFIG_GLOBAL = global
       assert(ok, err)
       assert(ok2, err2)
       assert.is_truthy(question:find("inside", 1, true), question)

@@ -1284,6 +1284,16 @@ describe(":RulesVault", function()
         end
       end)
 
+      -- with `$GIT_CONFIG_GLOBAL` set (TESTS/isolate.lua) the top of the work tree is asked of git; git is a
+      -- stand-in here, so no config is read either way
+      local saved_global
+      before_each(function()
+        saved_global, vim.env.GIT_CONFIG_GLOBAL = vim.env.GIT_CONFIG_GLOBAL, nil
+      end)
+      after_each(function()
+        vim.env.GIT_CONFIG_GLOBAL = saved_global
+      end)
+
       after_each(function()
         git_lib.run, git_lib.run_async, vim.fn.executable = saved_run, saved_run_async, saved_executable
       end)
