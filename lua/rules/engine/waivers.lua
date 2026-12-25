@@ -16,7 +16,7 @@
 --- `expires` is a calendar date (`YYYY-MM-DD`, no time zone). A waiver is valid through that day; the day after, it is
 --- EXPIRED: the finding flags again and the report says so. `paths` (relative to the project root, `/`, no `..`) limit
 --- the waiver to findings in those files or folders; a glob (`*`, `**`, `?`, `[ab]`, `{a,b}`) is matched on the whole
---- path (`rules.engine.path_glob`), a plain name is that file or the folder with that name (a name with glob characters,
+--- path (`lib.nvim.fs.path_glob`), a plain name is that file or the folder with that name (a name with glob characters,
 --- `pages/[id].tsx`, is also taken as written).
 ---
 --- Strictness is the point: a file that exists but cannot be used (unknown key, bad date, bad path, wrong type) is an
@@ -25,7 +25,7 @@
 
 -- ERR-05/06: `lib.lua.error.safe_call` instead of a hand-rolled `pcall`.
 local safe_error = require("lib.lua.error")
-local path_glob = require("rules.engine.path_glob")
+local path_glob = require("lib.nvim.fs.path_glob")
 
 local M = {}
 
@@ -498,7 +498,7 @@ function M.relativizer(root)
   end
 end
 
----@type table<string, Rules.PathGlob|false>
+---@type table<string, Lib.Fs.PathGlob|false>
 local glob_cache = {}
 
 --- Whether `rel` (a path relative to the project root) is in one of `paths`: the same file, a file under a folder

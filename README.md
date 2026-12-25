@@ -142,7 +142,7 @@ separate pass over the tree with no shared cache.
 | | |
 | --- | --- |
 | Neovim | **0.11+** |
-| [lib.nvim](https://github.com/WKDSteve/lib.nvim) | required — the `:Rules` command itself (`usercmd.composer`) |
+| [lib.nvim](https://github.com/WKDSteve/lib.nvim) | required, a current checkout — the `:Rules` command itself (`usercmd.composer`), the globs of a waiver's `paths` (`fs.path_glob`) |
 
 ## Installation
 
