@@ -56,8 +56,10 @@ function M.render(proposals)
   for _, proposal in ipairs(proposals) do
     local result = proposal.result
     local head = ("PROPOSED %-9s %s"):format(result.status, proposal.rule.id)
-    if proposal.rule.title and proposal.rule.title ~= "" then
-      head = head .. " -- " .. one_line(proposal.rule.title)
+    -- the engine's title is the heading text, "`DEP-06` — the title": the id is named in front already
+    local title = proposal.rule.title and (proposal.rule.title:gsub("^`" .. vim.pesc(proposal.rule.id) .. "`%s*—%s*", ""))
+    if title and title ~= "" then
+      head = head .. " -- " .. one_line(title)
     end
     local first = #lines + 1
     lines[#lines + 1] = head
