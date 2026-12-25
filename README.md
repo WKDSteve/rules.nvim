@@ -159,7 +159,7 @@ separate pass over the tree with no shared cache.
 ```
 
 `cmd = { "Rules", "RulesVault" }`: the whole surface today is two usercommands, `:Rules` (`check`,
-`gate`, `show`, `stats`, `catalog`, `new`, `set`, `retire`, `reinstate`, `move`, `list`, `waive`, `renew`, `unwaive`) and
+`gate`, `show`, `stats`, `catalog`, `new`, `set`, `retire`, `reinstate`, `move`, `list`, `waive`, `renew`, `unwaive`, `agent`, `review`, `messages`) and
 `:RulesVault` (`open`, `clipboard`, `link`, `find`, `grep`, `tree`, `cdx`, `create`), run on
 demand — nothing here needs to run at startup. Without `RulesVault` in `cmd`, lazy.nvim
 does not know the command until `:Rules` has loaded the plugin.
