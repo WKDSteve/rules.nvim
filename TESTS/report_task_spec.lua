@@ -68,6 +68,15 @@ describe("a task out of a finding", function()
     assert.are.equal(2, got.line)
   end)
 
+  it("names the id once: the title of a rule of the vault is its heading, the id in front", function()
+    local res = failed(1)
+    res.rule.title = "`DEP-01` — no hidden require"
+    buffer.open({ res })
+    press("lua/a.lua:1:")
+    assert.are.equal("DEP-01: no hidden require", got.title)
+    assert.is_truthy(got.text:find("Rule DEP-01: no hidden require (critical)", 1, true))
+  end)
+
   it("hands over all findings of a rule from its own line, and lists no more than 50", function()
     buffer.open({ failed(52) })
     press("DEP-01 -- 52 finding(s)")

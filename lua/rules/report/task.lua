@@ -15,7 +15,8 @@ M.MAX_LISTED = 50
 ---@param rule Rules.ParsedRule
 ---@return string
 local function name_of(rule)
-  local title = rule.title
+  -- the engine's title is the heading text, "`DEP-06` — the title": the id is named in front already
+  local title = rule.title and (rule.title:gsub("^`" .. vim.pesc(rule.id) .. "`%s*—%s*", ""))
   return title and title ~= "" and ("%s: %s"):format(rule.id, title) or rule.id
 end
 

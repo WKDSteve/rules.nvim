@@ -400,6 +400,17 @@ describe(":Rules review", function()
     assert.are.equal("DEP-01", owner[4].rule.id)
   end)
 
+  it("names the id once: the title of a rule of the vault is its heading, the id in front", function()
+    local lines = review.render({
+      {
+        rule = { id = "DEP-01", title = "`DEP-01` — no hidden require" },
+        result = { status = "violation", findings = {}, checked = {}, unchecked = {}, dropped = {} },
+      },
+    })
+
+    assert.are.equal("PROPOSED violation DEP-01 -- no hidden require", lines[4])
+  end)
+
   describe("context menu", function()
     local saved_bind_buffer = require("lib.nvim.contextmenu").bind_buffer
     local captured_get_items
