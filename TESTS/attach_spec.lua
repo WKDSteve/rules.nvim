@@ -24,6 +24,18 @@ local function read_raw(path)
   return text
 end
 
+---The names in a folder, sorted.
+---@param dir string
+---@return string[]
+local function names_in(dir)
+  local names = {}
+  for name in vim.fs.dir(dir) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return names
+end
+
 ---@param id string
 ---@return string
 local function rule_text(id)
@@ -74,6 +86,45 @@ describe("rules.attach", function()
       assert.is_nil(res.warning)
     end
     assert.are.equal("assets/DEP-01-shot-one.png", attach.attach("DEP-01", src, nil, copts).rel)
+  end)
+
+  -- Two sessions attach different files of one name to one place. The other one is played by a double of `fs_link`
+  -- that writes where a fixed `.part` name would be, right before this call links its own.
+  it("links its own bytes, whatever another session does with a .part file meanwhile", function()
+    local root, src, copts = setup()
+    local target = root .. "/assets/images/DEP-01-a.png"
+    local other = target .. ".part"
+    local link = vim.uv.fs_link
+    vim.uv.fs_link = function(from, to)
+      vim.uv.fs_unlink(other)
+      write_raw(other, "the other session's bytes")
+      return link(from, to)
+    end
+    local done, res, err = pcall(attach.attach, "DEP-01", src, { name = "a.png", kind = "image" }, copts)
+    vim.uv.fs_link = link
+    assert(done, res)
+    assert.is_nil(err)
+    assert.is_truthy(res)
+    assert.are.equal(read_raw(src), read_raw(target))
+    assert.are.equal("the other session's bytes", read_raw(other))
+    assert.are.same({ "DEP-01-a.png", "DEP-01-a.png.part" }, names_in(vim.fs.dirname(target)))
+  end)
+
+  it("does not replace a target that appears while a system without hard links is on the way", function()
+    local root, src, copts = setup()
+    local target = root .. "/assets/images/DEP-01-a.png"
+    local link = vim.uv.fs_link
+    vim.uv.fs_link = function()
+      write_raw(target, "came meanwhile")
+      return nil, "ENOTSUP: operation not supported on socket"
+    end
+    local done, res, _, code = pcall(attach.attach, "DEP-01", src, { name = "a.png", kind = "image" }, copts)
+    vim.uv.fs_link = link
+    assert(done, res)
+    assert.is_nil(res)
+    assert.are.equal("conflict", code)
+    assert.are.equal("came meanwhile", read_raw(target))
+    assert.are.same({ "DEP-01-a.png" }, names_in(vim.fs.dirname(target)))
   end)
 
   it("gives the link that holds in the document that shows the rule", function()

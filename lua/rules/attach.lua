@@ -107,7 +107,9 @@ local function way_up(root, id, file)
   return ("../"):rep(depth)
 end
 
----Copy a file so that the target is whole or not there: first to `<to>.part`, then into place without replacing.
+---Copy a file so that the target is whole or not there: first to a `.part` file beside it, then into place without
+---replacing. The `.part` name is this call's own (process and clock): with one fixed name a second session removed the
+---first one's and wrote its own there, and the first then linked the other's bytes to its target.
 ---@param from string
 ---@param to string
 ---@return boolean ok
@@ -116,20 +118,23 @@ local function copy_whole(from, to)
   if uv.fs_lstat(to) then
     return false, "exists"
   end
-  local part = to .. ".part"
-  uv.fs_unlink(part)
+  local part = ("%s.%d-%.0f.part"):format(to, uv.os_getpid(), uv.hrtime())
   local copied, err = uv.fs_copyfile(from, part, { excl = true })
   if not copied then
-    uv.fs_unlink(part)
+    -- what was there before the copy is not this call's to remove
+    if not tostring(err):match("^EEXIST") then
+      uv.fs_unlink(part)
+    end
     return false, tostring(err)
   end
-  -- A hard link never replaces what came meanwhile; a file system without links gets a rename after the look above.
+  -- A hard link never replaces what came meanwhile; a file system without links gets a rename after one more look
+  -- (a rename does replace: between the two a target can still appear).
   local linked, lerr = uv.fs_link(part, to)
   if linked then
     uv.fs_unlink(part)
     return true, nil
   end
-  local taken = tostring(lerr):match("^EEXIST") ~= nil
+  local taken = tostring(lerr):match("^EEXIST") ~= nil or uv.fs_lstat(to) ~= nil
   if not taken then
     local renamed, rerr = uv.fs_rename(part, to)
     if renamed then
