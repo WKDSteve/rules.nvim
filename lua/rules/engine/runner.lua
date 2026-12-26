@@ -14,6 +14,7 @@ local M = {}
 ---@class Rules.Result
 ---@field rule Rules.ParsedRule
 ---@field status "pass"|"fail"|"error"|"manual"|"waived"
+---@field unjudged? boolean  a diff gate could not tell whether the findings lie in the diff (status "manual")
 ---@field findings Rules.Finding[]
 ---@field waiver_reason? string  set only when status is "waived" -- LLS-15: the
 --- key is genuinely absent otherwise (see `check_family` below), not present

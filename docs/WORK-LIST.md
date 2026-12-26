@@ -92,7 +92,7 @@ are `nil` and `err` says why. `:Rules stats` is not affected.
 | `pass` | the check ran and found nothing (for a gate with `diff`: nothing inside the diff and nothing without a file) |
 | `fail` | the check found something no waiver covers |
 | `waived` | the check found something and a waiver covers all of it |
-| `unchecked` | nobody judged the rule: it is manual (`kind = "manual"`, never counted by the exit code), or its check could not run (`error` says why; a `critical` one makes the exit code `1`, as with `--format=json`). Never a pass, also not in a gate with `diff` |
+| `unchecked` | nobody judged the rule: it is manual (`kind = "manual"`, never counted by the exit code), or a gate with `diff` could not tell whether its findings lie in the diff (they name nothing that exists), or its check could not run (`error` says why; a `critical` one makes the exit code `1`, as with `--format=json`). Never a pass, also not in a gate with `diff` |
 
 ## For a consumer
 

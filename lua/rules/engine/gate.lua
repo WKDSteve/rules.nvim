@@ -202,6 +202,9 @@ end
 --- it a pass. So does a finding without a file (one about `root` itself, one
 --- with an empty `file`, a fail that lists no finding at all): nobody can say
 --- it lies outside the diff, so it is named instead of counted as passed.
+--- A rule whose dropped findings name nothing that exists (a made-up path such
+--- as `lua/*/bindings`, a missing folder, another repository by name) was not
+--- judged either: it is `manual` with `unjudged = true`, never a pass.
 ---@param results Rules.Result[]
 ---@param changed table<string, true>
 ---@param root? string  the checked folder; with it, a finding about a folder below it counts as touched when a
@@ -213,6 +216,15 @@ function M.scope_to_diff(results, changed, root)
   local top = root and absolute(root)
   local function inside(path)
     return path == top or changed[path] or folders[path]
+  end
+  --- Whether one of `findings` names something that is there, as given or below the checked folder.
+  local function names_something(findings)
+    for _, f in ipairs(findings) do
+      if vim.uv.fs_stat(absolute(f.file)) or (top and is_relative(f.file) and vim.uv.fs_stat(top .. "/" .. f.file)) then
+        return true
+      end
+    end
+    return false
   end
   local scoped = {}
   for _, res in ipairs(results) do
@@ -231,8 +243,15 @@ function M.scope_to_diff(results, changed, root)
       if #kept > 0 or #res.findings == 0 then
         scoped[#scoped + 1] = vim.tbl_extend("force", res, { findings = kept })
       else
+        local judged = names_something(res.findings)
         -- the note of an expired waiver stays: it is a fact about the waiver file, not about the diff
-        scoped[#scoped + 1] = { rule = res.rule, status = "pass", findings = {}, expired_waiver = res.expired_waiver }
+        scoped[#scoped + 1] = {
+          rule = res.rule,
+          status = judged and "pass" or "manual",
+          unjudged = not judged or nil,
+          findings = {},
+          expired_waiver = res.expired_waiver,
+        }
       end
     else
       scoped[#scoped + 1] = res

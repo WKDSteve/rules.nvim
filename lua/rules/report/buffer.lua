@@ -68,14 +68,24 @@ function M.render(results)
     end
   end
 
-  if #manual > 0 then
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "-- no automated check, review by hand --"
+  ---@param title string
+  ---@param unjudged boolean
+  local function by_hand(title, unjudged)
+    local head = false
     for _, res in ipairs(manual) do
-      local icon = ICON[res.rule.severity] or "?"
-      lines[#lines + 1] = ("%s %s (%s:%d)"):format(icon, res.rule.id, res.rule.source_file, res.rule.source_line)
+      if (res.unjudged == true) == unjudged then
+        if not head then
+          head = true
+          lines[#lines + 1] = ""
+          lines[#lines + 1] = title
+        end
+        local icon = ICON[res.rule.severity] or "?"
+        lines[#lines + 1] = ("%s %s (%s:%d)"):format(icon, res.rule.id, res.rule.source_file, res.rule.source_line)
+      end
     end
   end
+  by_hand("-- not checked: the findings name no file that could be in the diff --", true)
+  by_hand("-- no automated check, review by hand --", false)
 
   -- `nvim_buf_set_lines` refuses a newline inside a line. A finding can carry one: a `lua_predicate` that lists
   -- several things in its text, or a grep hit on a line with a NUL byte (`readfile` hands the NUL over as a newline).

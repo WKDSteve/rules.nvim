@@ -166,6 +166,7 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     local dir = tmp_dir()
     local changed_path = dir .. "/changed.lua"
     local untouched_path = dir .. "/untouched.lua"
+    vim.fn.writefile({ "x" }, untouched_path) -- a finding names a file that is there
     local results = {
       { rule = { id = "X-01" }, status = "fail", findings = { { file = untouched_path, line = 1, text = "x" } } },
     }
@@ -248,6 +249,7 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     local trailing_slash = { file = dir .. "/", line = 1, text = "repo wide" }
     local no_name = { file = "", line = 1, text = "no name" }
     local outside = { file = dir .. "/untouched.lua", line = 1, text = "old" }
+    vim.fn.writefile({ "x" }, outside.file)
     local results = {
       { rule = { id = "X-01" }, status = "fail", findings = { repo_wide } },
       { rule = { id = "X-02" }, status = "fail", findings = { outside, trailing_slash } },
@@ -268,6 +270,26 @@ describe("rules.engine.gate.diff_files/scope_to_diff", function()
     -- a predicate that only answers `false` names nothing, and is no pass either
     assert.are.equal("fail", scoped[4].status)
     assert.are.equal("pass", scoped[5].status)
+  end)
+
+  it("reports a rule whose findings name nothing that exists as not checked, not as passed", function()
+    local dir = tmp_dir()
+    vim.fn.writefile({ "x" }, dir .. "/untouched.md")
+    local made_up = { file = "lua/*/bindings", line = 1, text = "no bindings folder" }
+    local repo = { file = "other.nvim", line = 1, text = "another repository" }
+    local there = { file = "untouched.md", line = 1, text = "a standing problem" }
+    local results = {
+      { rule = { id = "X-01" }, status = "fail", findings = { made_up, repo } },
+      { rule = { id = "X-02" }, status = "fail", findings = { there, made_up } },
+    }
+
+    local scoped = gate.scope_to_diff(results, {}, dir)
+
+    assert.are.equal("manual", scoped[1].status)
+    assert.is_true(scoped[1].unjudged)
+    assert.are.same({}, scoped[1].findings)
+    assert.are.equal("pass", scoped[2].status)
+    assert.is_nil(scoped[2].unjudged)
   end)
 
   it("looks a relative file up below the checked folder, not only below the cwd", function()
