@@ -726,11 +726,13 @@ describe("a diff-scoped gate", function()
   end)
 
   it("keeps the note of an expired waiver on a rule the diff leaves passing", function()
+    local file = vim.fs.normalize(vim.fn.fnamemodify(tmp_dir() .. "/elsewhere.lua", ":p"))
+    vim.fn.writefile({ "x" }, file) -- a finding names a file that is there
     local results = {
       {
         rule = { id = "DEP-01" },
         status = "fail",
-        findings = { { file = "elsewhere.lua", line = 1, text = "t" } },
+        findings = { { file = file, line = 1, text = "t" } },
         expired_waiver = { reason = "r", expires = "2030-01-01" },
       },
     }
