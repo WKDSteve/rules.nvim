@@ -258,4 +258,28 @@ describe("rules-work-list/1", function()
     assert.are.equal("gate", gate_doc.scope.kind)
     assert.are.equal(6, #gate_doc.entries)
   end)
+
+  it("asks git for the commit with a time limit, and does without a late answer", function()
+    local git = require("lib.nvim.git")
+    local saved_run = git.run
+    local asked, answer
+    git.run = function(args, opts)
+      asked = { args = args, opts = opts }
+      return answer
+    end
+
+    local ok, err = pcall(function()
+      answer = { ok = true, stdout = "0123abcd\n" }
+      assert.are.equal("0123abcd", work_list.commit_of("somewhere"))
+      assert.are.same({ "rev-parse", "HEAD" }, asked.args)
+      assert.are.equal("somewhere", asked.opts.dir)
+      assert.are.equal(work_list.COMMIT_TIMEOUT_MS, asked.opts.timeout_ms)
+
+      answer = { ok = false, stdout = "", code = 124, timed_out = true }
+      assert.is_nil(work_list.commit_of("somewhere"))
+    end)
+
+    git.run = saved_run
+    assert.is_true(ok, err)
+  end)
 end)

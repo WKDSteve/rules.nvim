@@ -47,7 +47,7 @@ are `nil` and `err` says why. `:Rules stats` is not affected.
 | `generated_at` | when the run was made, UTC, `YYYY-MM-DDTHH:MM:SSZ` |
 | `rulesets` | the rulesets of the run (a project may load several): `name` as it was named (`@vault/lua`, a folder name), `source` its folder or file, `origin` where it was named (`call`, `setup`, `project`, `vault`) |
 | `target.path` | the folder that was checked, absolute, `/`-separated |
-| `target.commit` | the commit checked out there; absent when it is no git work tree |
+| `target.commit` | the commit checked out there; absent when it is no git work tree, or git does not answer within 3 seconds |
 | `scope` | `{ kind = "family", family }` or `{ kind = "gate", gate, families, diff? }` |
 | `entries` | one per rule of the run, in the order of the run |
 

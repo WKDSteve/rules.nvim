@@ -61,15 +61,21 @@ function M.clock()
   return os.date("!%Y-%m-%dT%H:%M:%SZ") --[[@as string]]
 end
 
----The commit checked out in `dir`, nil when it is no git work tree.
+---How long git may take to name the commit (ms).
+M.COMMIT_TIMEOUT_MS = 3000
+
+---The commit checked out in `dir`, nil when it is no git work tree or git does not answer in time.
 ---@param dir string
 ---@return string|nil
 function M.commit_of(dir)
-  local ok, hash = pcall(require("lib.nvim.git").head_hash, { dir = dir })
-  if ok and type(hash) == "string" and hash:match("^%x+$") then
-    return hash
+  local ok, done = pcall(function()
+    local opts = { dir = dir, timeout_ms = M.COMMIT_TIMEOUT_MS, read_only = true }
+    return require("lib.nvim.git").run({ "rev-parse", "HEAD" }, opts)
+  end)
+  if not (ok and done.ok) then
+    return nil
   end
-  return nil
+  return vim.trim(done.stdout):match("^%x+$")
 end
 
 ---@param result Rules.Result
