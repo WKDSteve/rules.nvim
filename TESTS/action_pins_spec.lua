@@ -187,8 +187,7 @@ local function check(root)
   assert(foreign > 0, "no foreign action found below " .. root .. ": the check looked at nothing")
   assert(
     #problems == 0,
-    "foreign actions have to be pinned as owner/repo@<40 digit SHA> # <tag>:\n  "
-      .. table.concat(problems, "\n  ")
+    "foreign actions have to be pinned as owner/repo@<40 digit SHA> # <tag>:\n  " .. table.concat(problems, "\n  ")
   )
 end
 
