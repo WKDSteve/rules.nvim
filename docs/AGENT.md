@@ -1,4 +1,4 @@
-# Agent-run manual rules (planned)
+# Agent-run manual rules
 
 Status: built. The parser, the sandboxed block evaluation, the two pure engine
 functions `plan` and `validate`, the verdict store and the commands `:Rules
