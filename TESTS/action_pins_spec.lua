@@ -173,6 +173,15 @@ local function self_test()
   vim.fn.writefile({ "      - uses: ./tools/act" }, dir .. "/.github/workflows/ci.yml")
   vim.fn.writefile({ "    - uses: someone/nested@v1" }, dir .. "/tools/act/action.yml")
   local problems = inspect(dir)
+  -- a workflow the repository hands out, at the top of templates/ and below it
+  vim.fn.mkdir(dir .. "/templates/sub", "p")
+  vim.fn.writefile({ "      - uses: someone/top@v1" }, dir .. "/templates/top.yml")
+  vim.fn.writefile({ "      - uses: someone/deep@v1" }, dir .. "/templates/sub/deep.yaml")
+  local handed_out = table.concat(inspect(dir), "\n")
+  assert(
+    handed_out:find("templates/top.yml:1:", 1, true) and handed_out:find("templates/sub/deep.yaml:1:", 1, true),
+    "a workflow below templates/ is not looked at: " .. handed_out
+  )
   vim.fn.delete(dir, "rf")
   assert(
     #problems == 1 and problems[1]:find("tools/act/action.yml:1:", 1, true),
@@ -180,9 +189,33 @@ local function self_test()
   )
 end
 
+--- A handed-out workflow runs in somebody else's repository: there "actions/*" is pinned too.
+---@param root string
+local function inspect_templates(root)
+  local looked, bad = 0, {}
+  for _, path in ipairs(action_files(root)) do
+    path = vim.fs.normalize(path)
+    if vim.startswith(path, root .. "/templates/") then
+      for n, line in ipairs(vim.fn.readfile(path)) do
+        local ref = line:match("^[%s%-]*uses:%s*(actions/%S+)")
+        if ref then
+          looked = looked + 1
+          local pin = ref:match("@(%x+)$")
+          if not (pin and #pin == 40 and line:match("%s#%s*%S")) then
+            bad[#bad + 1] = ("%s:%d: %s"):format(path:sub(#root + 2), n, ref)
+          end
+        end
+      end
+    end
+  end
+  assert(looked > 0, "no actions/* reference found below templates/: the check looked at nothing")
+  assert(#bad == 0, "handed-out workflows pin actions/* too:\n  " .. table.concat(bad, "\n  "))
+end
+
 ---@param root string
 local function check(root)
   self_test()
+  inspect_templates(root)
   local problems, foreign = inspect(root)
   assert(foreign > 0, "no foreign action found below " .. root .. ": the check looked at nothing")
   assert(

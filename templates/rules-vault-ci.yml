@@ -50,13 +50,13 @@ jobs:
     env:
       LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: WKDSteve/lib.nvim
           path: .deps/lib.nvim
           ref: ci-verified
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: WKDSteve/rules.nvim
           path: .deps/rules.nvim
