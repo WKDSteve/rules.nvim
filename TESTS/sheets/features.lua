@@ -42,6 +42,7 @@ return {
     surface = { "command:Rules list" },
     docs = "docs/CONTRACT.md",
   },
+  -- No feature sheet: rules-real-clipboard.sheet.lua needs a real clipboard, so it does not count as the feature sheet.
   {
     id = "rules.vault-clipboard",
     title = ":RulesVault clipboard|cdx puts a path, a link or a prompt into the system clipboard",
