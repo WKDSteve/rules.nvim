@@ -143,6 +143,7 @@ separate pass over the tree with no shared cache.
 | --- | --- |
 | Neovim | **0.11+** |
 | [lib.nvim](https://github.com/WKDSteve/lib.nvim) | required, a current checkout — the `:Rules` command itself (`usercmd.composer`), the globs of a waiver's `paths` (`fs.path_glob`) |
+| [tasks.nvim](https://github.com/WKDSteve/tasks.nvim) | optional — `t` in a report makes a task out of a finding; `:checkhealth rules` says whether it is there |
 
 ## Installation
 

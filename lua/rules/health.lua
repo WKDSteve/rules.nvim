@@ -149,6 +149,14 @@ function M.check()
     )
   end
 
+  -- Optional: only the key `t` of a report needs it. Looked up on the runtimepath, so a plugin that is not loaded yet
+  -- is not loaded by this check.
+  if package.loaded["tasks_nvim"] or vim.api.nvim_get_runtime_file("lua/tasks_nvim/init.lua", false)[1] then
+    ok("tasks.nvim -- `t` in a report makes a task out of a finding")
+  else
+    info("tasks.nvim not installed: `t` in a report cannot make a task out of a finding")
+  end
+
   local report = { ok = ok, warn = warn, error = error_, info = info }
   local settings = require("rules.settings")
   local res = settings.resolve({ project = vim.fn.getcwd(), need_vault = true })
