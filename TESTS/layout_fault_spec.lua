@@ -83,6 +83,31 @@ describe("a damaged layout", function()
     refused({ "<<<<<<< ours", "---", "kind: layout", "output: gen/BBB.md", "=======", "---", ">>>>>>> theirs" })
   end)
 
+  it("is told when a merge left its markers in its text", function()
+    refused({
+      "---",
+      "kind: layout",
+      "output: gen/BBB.md",
+      "folder: gen",
+      "---",
+      "<<<<<<< ours",
+      "{{family BBB}}",
+      "=======",
+      "# other",
+      ">>>>>>> theirs",
+    })
+  end)
+
+  it("may show a marker in fenced code", function()
+    local root = ruleset()
+    write(
+      root .. "/_layouts/bbb.md",
+      { "---", "kind: layout", "output: gen/BBB.md", "folder: gen", "---", "```", "<<<<<<< ours", "```", "{{family BBB}}" }
+    )
+    local _, errors = loader.load({ root }, { resolved = true })
+    assert.are.same({}, errors)
+  end)
+
   it("is not what a document with a thematic break and prose is", function()
     local root = ruleset()
     write(root .. "/notes.md", { "---", "", "A layout says", "kind: layout" })

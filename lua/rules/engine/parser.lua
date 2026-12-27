@@ -332,6 +332,28 @@ local function broken_layout(lines)
   return nil, nil
 end
 
+--- The first merge-conflict marker after line `from`, outside fenced code (which may show one as an example).
+---@param lines string[]
+---@param from integer
+---@return integer|nil line
+local function conflict_after(lines, from)
+  local fence = 0
+  for i = from + 1, #lines do
+    local line = lines[i]
+    if fence > 0 then
+      local ticks = line:match("^(`+)%s*$")
+      if ticks and #ticks >= fence then
+        fence = 0
+      end
+    elseif line:match("^```") then
+      fence = #line:match("^(`+)")
+    elseif is_conflict(line) then
+      return i
+    end
+  end
+  return nil
+end
+
 --- What a Markdown file is, from its first lines: a reading document the
 --- catalog generator wrote (skipped), a layout (skipped), a rule file, or the
 --- legacy shape (rule blocks inside a document).
@@ -374,7 +396,10 @@ function M.classify(lines)
     return "legacy", nil
   end
   if parsed.meta.kind == "layout" then
-    return "layout", parsed
+    -- the body is copied into the document: a marker left there would be written into it
+    local marked = conflict_after(lines, close)
+    local fault = marked and ("%d: merge-conflict marker in the layout: resolve the conflict"):format(marked)
+    return "layout", parsed, fault
   end
   -- `id` or `severity` is what makes it a rule file; one without the other is a rule file with a fault, which is
   -- told, not a document that happens to start with a frontmatter
