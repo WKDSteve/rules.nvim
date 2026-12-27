@@ -71,10 +71,10 @@ jobs:
           # The checkout is what the byte checks read, so the checkout is what is looked at, not the text of
           # `.gitattributes`: a comment, or a rule for other files, would pass a grep for `eol=lf` and still leave
           # CRLF here. Counted with `tr`, not `grep`: grep of Git for Windows reads a file as text and drops the CR.
-          crs=$(find rulesets -type f -name '*.md' -print0 | xargs -0 -r cat | tr -cd '\r' | wc -c)
+          crs=$(find rulesets -type f -iname '*.md' -print0 | xargs -0 -r cat | tr -cd '\r' | wc -c)
           if [ "$((crs))" -gt 0 ]; then
             echo "$((crs)) CR character(s) in the .md files below rulesets/, in:"
-            find rulesets -type f -name '*.md' -print0 | while IFS= read -r -d '' file; do
+            find rulesets -type f -iname '*.md' -print0 | while IFS= read -r -d '' file; do
               if [ -n "$(tr -cd '\r' < "$file" | head -c 1)" ]; then echo "  $file"; fi
             done
             echo "::error::checked out with CRLF line endings: put '* text=auto eol=lf' in .gitattributes and check out again"

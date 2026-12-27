@@ -189,7 +189,7 @@ local function layouts_of(root)
     return out
   end
   for _, file in ipairs(fswalk.files(root)) do
-    if file:match("%.md$") and not file:find("/_retired/", 1, true) then
+    if fswalk.is_md(file) and not file:find("/_retired/", 1, true) then
       local text = read_bytes(file)
       if text and text:find("kind:%s*layout") then
         local lines = vim.split((text:gsub("\r\n", "\n")), "\n", { plain = true })
@@ -790,7 +790,10 @@ local function do_new(op, ctx)
     local path = ("%s/_rules/%s/%s.md"):format(root, op.family, id)
     local tx = new_tx()
     touch(ctx, root, entry)
-    local ok, err = create_exclusive(path, text)
+    local ok, err = false, "exists"
+    if not fswalk.existing_md(path) then
+      ok, err = create_exclusive(path, text)
+    end
     if not ok then
       return fail(ctx, err == "exists" and errors.fail("conflict", ("the file of %s exists already"):format(id)) or err)
     end
@@ -1064,7 +1067,10 @@ local function do_retire(op, ctx)
     end
     local tx = new_tx()
     touch(ctx, root, entry)
-    local ok, err = create_exclusive(target, retired_text)
+    local ok, err = false, "exists"
+    if not fswalk.existing_md(target) then
+      ok, err = create_exclusive(target, retired_text)
+    end
     if not ok then
       return fail(ctx, err == "exists" and errors.fail("conflict", ("%s is retired already"):format(op.id)) or err)
     end
@@ -1143,8 +1149,8 @@ local function do_reinstate(op, ctx)
   -- which ruleset holds it: the one with the file
   local source, root
   for _, path in ipairs(ctx.paths) do
-    local candidate = ("%s/_retired/%s/%s.md"):format(path, found.family, op.id)
-    if vim.uv.fs_stat(candidate) then
+    local candidate = fswalk.existing_md(("%s/_retired/%s/%s.md"):format(path, found.family, op.id))
+    if candidate then
       source, root = candidate, path
       break
     end
@@ -1189,7 +1195,7 @@ local function do_reinstate(op, ctx)
       end
     end
     local rel = was
-    if not rel or rel == "" or rel:find("..", 1, true) or rel:match("^[/\\]") or rel:match("^%a:") or not rel:match("%.md$") then
+    if not rel or rel == "" or rel:find("..", 1, true) or rel:match("^[/\\]") or rel:match("^%a:") or not fswalk.is_md(rel) then
       rel = ("_rules/%s/%s.md"):format(found.family, op.id)
     end
     local target = root .. "/" .. rel

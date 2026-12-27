@@ -30,6 +30,29 @@ local M = {}
 local SKIP_DIRS = { ".git", ".deps", ".claude" }
 M.SKIP_DIRS = SKIP_DIRS
 
+--- Whether a path names a Markdown file. The extension counts in any case: `X.MD` is read like `x.md`, on every
+--- file system.
+---@param path string
+---@return boolean
+function M.is_md(path)
+  return path:sub(-3):lower() == ".md"
+end
+
+--- The file that is there for `path` (which ends in `.md`) with the extension in any case, `.md` first; nil when
+--- there is none. On a case-sensitive file system `a.md` and `a.MD` are two files, so a look at one name is not enough
+--- to say that a name is free, or that a file is gone.
+---@param path string
+---@return string|nil
+function M.existing_md(path)
+  local stem = path:sub(1, -4)
+  for _, ext in ipairs({ ".md", ".MD", ".Md", ".mD" }) do
+    if (vim.uv or vim.loop).fs_lstat(stem .. ext) then
+      return stem .. ext
+    end
+  end
+  return nil
+end
+
 --- Every file under `root`, skipping VCS/dependency directories.
 ---
 --- `collect_recursive` only ever appends "/"-joined suffixes onto whatever

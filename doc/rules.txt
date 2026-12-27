@@ -34,7 +34,8 @@ each entry is scanned for fenced ```rule blocks. Each entry is expanded
 (`~`, `$VAR`/`${VAR}`, `%VAR%`) before it is checked, so the `~/...` form
 above works as written; a path that still resolves to neither a directory
 nor a readable `.md` file is a load error, notified rather than silently
-loading zero rules.
+loading zero rules. The extension counts in any case: `X.MD` is read like
+`x.md`.
 
 `lua_predicates` (boolean, default `true`) decides whether `lua_predicate`
 checks may run. A rule block body is always evaluated in an empty environment,

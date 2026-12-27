@@ -263,7 +263,7 @@ local function signature(paths)
     if vim.fn.isdirectory(root) == 1 then
       files = {}
       for _, file in ipairs(fswalk.files(root)) do
-        if file:match("%.md$") then
+        if fswalk.is_md(file) then
           files[#files + 1] = file
         end
       end

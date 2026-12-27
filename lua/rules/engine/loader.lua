@@ -110,7 +110,7 @@ local function scan(path, resolved)
     local base = (expanded:gsub("\\", "/")):gsub("/+$", "")
     unwalked(base, out.faults)
     for _, file in ipairs(fswalk.files(expanded)) do
-      if file:match("%.md$") then
+      if fswalk.is_md(file) then
         -- by the path inside the ruleset: a folder named `_retired` above the ruleset is none of this
         local place = place_of(file:sub(1, #base) == base and file:sub(#base + 2) or file)
         if place == "retired" then
@@ -125,7 +125,7 @@ local function scan(path, resolved)
       end
     end
     return out, nil
-  elseif expanded:match("%.md$") then
+  elseif fswalk.is_md(expanded) then
     if vim.fn.filereadable(expanded) == 1 then
       out.live[1] = expanded
       return out, nil
@@ -225,7 +225,7 @@ end
 ---@param file string
 ---@return Rules.RetiredFile
 local function read_retired(file)
-  local entry = { id = file:match("([^/]+)%.md$") or file, file = file, problems = {} }
+  local entry = { id = file:match("([^/]+)%.[mM][dD]$") or file, file = file, problems = {} }
   local lines, err = read_lines(file)
   if not lines then
     entry.problems[1] = err

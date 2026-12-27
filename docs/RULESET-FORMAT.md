@@ -192,7 +192,11 @@ A rule is a file of its own, so a tool can create, change or retire exactly one
 rule without touching the text of any other (`tasks.nvim` keeps tasks the same
 way). Convention for where it lives: `<FAMILY>/<ID>.md` under a folder of the
 ruleset, `_rules/` by default (`_rules/DEP/DEP-06.md`); the loader reads every
-`.md` file under a `rulesets` path, so the place is yours to choose.
+`.md` file under a `rulesets` path, so the place is yours to choose. The extension
+counts in any case everywhere a ruleset or the views of a vault are read (`X.MD` like
+`x.md`): as a rule file, a layout, a retired rule, a view. Where the engine makes a
+file it writes `.md`, and it makes none beside one of that name with another
+spelling.
 
 One place is not free: **a `.md` file under a folder named `_rules` is a rule file, and
 one that yields no rule is an error**, not a file that is passed over. That is an empty
@@ -380,7 +384,7 @@ Introduction that belongs to this section.
 ````
 
 `output` is the path of the document, relative to the ruleset folder, with `/`.
-It must name a `.md` file inside that folder, and it must be a name that is
+It must name a `.md` file (in any case) inside that folder, and it must be a name that is
 valid on every system: none of `\ : * ? " < > |`, no empty part (`a//b`), no part
 that ends in a space or a dot. It must stay inside the folder for real: a
 symlink or junction on the way that leads out of it is refused (a link that
@@ -470,7 +474,8 @@ families: all
   build had no error and the ruleset loaded cleanly (a broken or unreadable layout made nothing, so its document is
   kept);
   `--check` reports it as `stale`. Any other file in the folder (written by
-  hand, not Markdown) is an error and is never touched.
+  hand, not Markdown) is an error and is never touched. A generated document that no
+  layout makes but whose name ends in upper case (`X.MD`) is told and not removed.
 
 A folder of a ruleset that cannot be read is a load error: what it holds would be missing without a word. So is a symbolic
 link or junction to a folder in or as `_rules`, `_retired` or `_layouts`: it is not gone into.

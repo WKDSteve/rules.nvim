@@ -17,6 +17,7 @@
 --- Not its job: the documents (`rules.contract`), the request (`rules.ops`).
 
 local fm = require("lib.nvim.markdown.frontmatter")
+local fswalk = require("rules.engine.fswalk")
 local view_file = require("lib.nvim.view_file")
 local etag = require("lib.nvim.fs.etag")
 local read = require("lib.nvim.fs.read")
@@ -100,7 +101,9 @@ end
 ---@param slug string
 ---@return string
 function M.path(root, slug)
-  return M.dir(root) .. "/" .. slug .. ".md"
+  local path = M.dir(root) .. "/" .. slug .. ".md"
+  -- a view saved by hand as `<slug>.MD` is that view: read, replaced and deleted under the name it has
+  return fswalk.existing_md(path) or path
 end
 
 ---@param path string
@@ -196,8 +199,15 @@ function M.all(root)
   local names = vim.fn.readdir(dir)
   table.sort(names)
   for _, name in ipairs(names) do
-    local slug = name:match("^(.+)%.md$")
-    if slug and M.valid_slug(slug) then
+    local slug = name:match("^(.+)%.[mM][dD]$")
+    if slug and M.valid_slug(slug) and M.path(root, slug) ~= dir .. "/" .. name then
+      problems[#problems + 1] = {
+        id = slug,
+        file = "views/" .. name,
+        message = "a second file for the view " .. slug .. ": not read",
+      }
+      lines[#lines + 1] = slug .. "\tsecond\t" .. name
+    elseif slug and M.valid_slug(slug) then
       local path = dir .. "/" .. name
       local view, problem, tag
       if kind_of(path) == "link" then

@@ -117,7 +117,7 @@ for _, dir in ipairs(dirs) do
   end
   for _, file in ipairs(fswalk.files(dir)) do
     local name = file:match("[^/]+$")
-    if file:match("%.md$") and not file:find("/_retired/", 1, true) then
+    if fswalk.is_md(file) and not file:find("/_retired/", 1, true) then
       local text = read(file)
       local normal = (text:gsub("\r\n", "\n"))
       if parser.classify(vim.split(normal, "\n", { plain = true })) == "rule" then

@@ -575,7 +575,7 @@ function M.run(root, opts)
   for _, file in ipairs(fswalk.files(base)) do
     local rel = file:sub(#base + 2)
     if
-      file:match("%.md$")
+      fswalk.is_md(file)
       and not rel:match("^" .. vim.pesc(rules_dir) .. "/")
       and not rel:match("^" .. vim.pesc(layouts_dir) .. "/")
     then
@@ -620,8 +620,8 @@ function M.run(root, opts)
       problem(("%s is not below %s"):format(shown(target), folder))
     elseif not is_subpath(target, base, { realpath = true, ignore_case = CASE_INSENSITIVE }) then
       problem(("%s leaves the ruleset (a link on its way points elsewhere)"):format(target))
-    elseif uv.fs_stat(target) then
-      problem(("%s already exists"):format(target))
+    elseif uv.fs_stat(target) or fswalk.existing_md(target) then
+      problem(("%s already exists"):format(fswalk.existing_md(target) or target))
     end
     planned[#planned + 1] = { path = target, text = text }
   end

@@ -279,7 +279,7 @@ local function safe_output(path)
       return false, "`output` must not have a part that ends in a space or a dot"
     end
   end
-  if not path:match("%.md$") then
+  if not fswalk.is_md(path) then
     return false, "`output` must end in .md"
   end
   return true, nil
@@ -800,7 +800,7 @@ function M.build(root, opts)
   local kinds = {} ---@type table<string, Rules.FileKind>
   local protected = {} ---@type table<string, string> path key -> what the file is
   for _, file in ipairs(fswalk.files(base)) do
-    if file:match("%.md$") then
+    if fswalk.is_md(file) then
       local read_ok, lines = pcall(vim.fn.readfile, file)
       if read_ok then
         local kind, _, fault = parser.classify(lines)
@@ -991,8 +991,14 @@ function M.build(root, opts)
         local result = { layout = folders[folder], output = file, status = "error", problems = {} }
         results[#results + 1] = result
         local text = read_file(file) or ""
-        if not file:match("%.md$") or not is_generated(text) or protected[path_key(file)] then
+        if not fswalk.is_md(file) or not is_generated(text) or protected[path_key(file)] then
           result.problems[1] = ("%s is in `folder` %s, which holds generated documents only; move it"):format(rel, folder)
+        elseif not file:match("%.md$") then
+          -- only a lower-case `.md` is ever removed: a name like `X.MD` was not one the folder was cleared of
+          result.problems[1] = ("%s is made by no layout of `folder` %s; delete or rename it (it is not removed for you)"):format(
+            rel,
+            folder
+          )
         elseif opts.check then
           result.status = "stale"
           result.problems[1] = ("%s is made by no layout of `folder` %s (run :Rules catalog to remove it)"):format(rel, folder)
