@@ -796,15 +796,17 @@ function M.build(root, opts)
   -- one read and one classification per Markdown file, for the layouts, the files no output may replace, and the
   -- `unused` rules below
   local layouts = {}
+  local faults = {} ---@type table<string, string> layout -> why it cannot be used
   local kinds = {} ---@type table<string, Rules.FileKind>
   local protected = {} ---@type table<string, string> path key -> what the file is
   for _, file in ipairs(fswalk.files(base)) do
     if file:match("%.md$") then
       local read_ok, lines = pcall(vim.fn.readfile, file)
       if read_ok then
-        local kind = parser.classify(lines)
+        local kind, _, fault = parser.classify(lines)
         kinds[file] = kind
         if kind == "layout" then
+          faults[file] = fault
           layouts[#layouts + 1] = file
           protected[path_key(file)] = "a layout"
         elseif kind == "rule" then
@@ -879,7 +881,12 @@ function M.build(root, opts)
     local result = { layout = layout_path, output = "", status = "error", problems = {} }
     results[#results + 1] = result
     local text = read_file(layout_path)
-    local layout, why = M.parse_layout(text or "")
+    local layout, why
+    if faults[layout_path] then
+      why = "line " .. faults[layout_path]
+    else
+      layout, why = M.parse_layout(text or "")
+    end
     if not layout then
       result.problems[1] = ("%s: %s"):format(rel, why)
     else

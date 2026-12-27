@@ -282,13 +282,68 @@ local function unclosed_rule_head(lines)
   return nil
 end
 
+--- A line that opens or closes a merge conflict. Not `=======`: in a document that is also the underline of a heading.
+---@param line string
+---@return boolean
+local function is_conflict(line)
+  return line:match("^<<<<<<<") ~= nil or line:match("^>>>>>>>") ~= nil
+end
+
+--- Why the frontmatter of a file that says `kind: layout` cannot be used, or nil: it is not closed, or a merge left its
+--- markers in it. Such a file must not pass for an ordinary document: its document would count as made by no layout.
+--- Only key lines, blanks, comments and marker lines are looked through, so prose after a thematic break says nothing.
+---@param lines string[]
+---@return string|nil why
+---@return integer|nil line
+local function broken_layout(lines)
+  local start = 1
+  local first = (lines[1] or ""):gsub("^\239\187\191", "")
+  local marker
+  if first:match("^<<<<<<<") then
+    start, marker = 2, 1
+    first = lines[2] or ""
+  end
+  if not is_delimiter(first) then
+    return nil, nil
+  end
+  local layout, closed = false, false
+  for i = start + 1, #lines do
+    local line = lines[i]
+    if is_delimiter(line) then
+      closed = true
+      break
+    elseif line:match("^kind[ \t]*:[ \t]*[\"']?layout[\"']?[ \t]*$") then
+      layout = true
+    elseif is_conflict(line) or line:match("^=======[ \t]*$") then
+      marker = marker or i
+    elseif not key_of(line) and not is_blank(line) and not line:match("^%s*#") then
+      break
+    end
+  end
+  if not layout then
+    return nil, nil
+  end
+  if marker then
+    return "merge-conflict marker in the frontmatter of the layout: resolve the conflict", marker
+  end
+  if not closed then
+    return "frontmatter of the layout is not closed by a second `---` line", 1
+  end
+  return nil, nil
+end
+
 --- What a Markdown file is, from its first lines: a reading document the
 --- catalog generator wrote (skipped), a layout (skipped), a rule file, or the
 --- legacy shape (rule blocks inside a document).
 ---@param lines string[]
 ---@return Rules.FileKind kind
 ---@return Lib.Markdown.Frontmatter.Parsed|nil parsed  set for "layout" and "rule"; for an unclosed rule file `unterminated`
+---@return string|nil fault  for "layout": why it cannot be used (`<line>: <why>`)
 function M.classify(lines)
+  local why, at = broken_layout(lines)
+  if why then
+    return "layout", nil, ("%d: %s"):format(at, why)
+  end
   local first = (lines[1] or ""):gsub("^\239\187\191", "")
   if first:sub(1, #M.GENERATED_PREFIX) == M.GENERATED_PREFIX then
     return "generated", nil
@@ -717,8 +772,11 @@ function M.extract_rules(file_path)
     return rules, errors
   end
 
-  local kind, parsed = M.classify(lines)
+  local kind, parsed, fault = M.classify(lines)
   if kind == "generated" or kind == "layout" then
+    if fault then
+      errors[#errors + 1] = ("%s:%s"):format(file_path, fault)
+    end
     return rules, errors
   elseif kind == "rule" and parsed then
     local rule_file, split_errors = split_rule_file(file_path, lines, parsed)
