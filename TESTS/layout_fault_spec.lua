@@ -108,6 +108,19 @@ describe("a damaged layout", function()
     assert.are.same({}, errors)
   end)
 
+  it("keeps a document that looks made by no layout while the ruleset does not load cleanly", function()
+    local root = ruleset()
+    -- what an unreadable layout looks like to the build, on every system: no layout, and a load error
+    assert.are.equal(0, vim.fn.delete(root .. "/_layouts/bbb.md"))
+    write(root .. "/_rules/AAA/AAA-02.md", {})
+    local results, errors = catalog.build(root, { resolved = true })
+    assert.are.equal(1, #errors)
+    for _, result in ipairs(results) do
+      assert.are_not.equal("removed", result.status)
+    end
+    assert.are.equal(1, vim.fn.filereadable(root .. "/gen/BBB.md"))
+  end)
+
   it("is not what a document with a thematic break and prose is", function()
     local root = ruleset()
     write(root .. "/notes.md", { "---", "", "A layout says", "kind: layout" })

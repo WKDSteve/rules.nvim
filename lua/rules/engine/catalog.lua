@@ -969,7 +969,8 @@ function M.build(root, opts)
   -- other file is said.
   local folder_names = vim.tbl_keys(folders)
   table.sort(folder_names)
-  local had_error = false
+  -- a load error counts too: a layout that cannot be read is no layout here, its document would look made by none
+  local had_error = #load_errors > 0
   for _, result in ipairs(results) do
     had_error = had_error or result.status == "error" or #result.problems > 0
   end

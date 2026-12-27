@@ -467,7 +467,8 @@ families: all
   else, so a tool may take every file in it (setup-claude-code links each one
   into `~/.claude/rules`). A generated document there that no layout makes any
   more is removed by `:Rules catalog` (status `removed`), but only when the
-  build had no error (a broken layout made nothing, so its document is kept);
+  build had no error and the ruleset loaded cleanly (a broken or unreadable layout made nothing, so its document is
+  kept);
   `--check` reports it as `stale`. Any other file in the folder (written by
   hand, not Markdown) is an error and is never touched.
 
