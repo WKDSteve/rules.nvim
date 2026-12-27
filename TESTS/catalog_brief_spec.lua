@@ -82,6 +82,14 @@ describe("rules.engine.catalog.brief_lines", function()
     }, catalog.brief_lines(file))
   end)
 
+  it("stops at Einzelheiten: and says that there is more", function()
+    local file = rule_file(
+      "A-2",
+      "## `A-2` — T\n\nKurz.\n\n- eins\n- zwei\n\nEinzelheiten: lang.\n\n```sh\nx\n```\n\nBegründung: weil.\n"
+    )
+    assert.are.same({ "- `A-2` **T**: Kurz.", "  - eins", "  - zwei (→ Einzelheiten)" }, catalog.brief_lines(file))
+  end)
+
   it("stops at Beleg: as well, and puts a list that comes first under the item line", function()
     local file = rule_file("A-1", "## `A-1` — T\n\n1. erst\n2. dann\n\nBeleg: x\n")
     assert.are.same({ "- `A-1` **T**:", "  1. erst", "  2. dann" }, catalog.brief_lines(file))

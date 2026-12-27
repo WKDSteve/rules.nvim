@@ -425,11 +425,15 @@ rule paragraphs, without reason and evidence:
 
 The title is the heading without a leading `` `ID` — ``. The text is what stands
 under the heading (the ` ```rule ` block left out) up to the first paragraph that
-starts with `Begründung:` or `Beleg:`, a `---` line or the next heading. A
+starts with `Einzelheiten:`, `Begründung:` or `Beleg:`, a `---` line or the next heading.
+What belongs to the rule but need not be loaded into every session stands under
+`Einzelheiten:`, before the reason; the item then ends with `(→ Einzelheiten)`,
+and the text is in the rule file and in the full document. Prohibitions,
+exceptions and whatever prevents damage stay above it. A
 paragraph of prose is joined to one line; a list (`-`, `*`, `1.`) keeps its
 lines, indented by two. A fenced block in the rule text is an error (the brief
 form has no place for it, and leaving it out would cut the rule short): move it
-below `Begründung:`/`Beleg:` or write it inline. A rule with no text before its
+below `Einzelheiten:`, `Begründung:` or `Beleg:` or write it inline. A rule with no text before its
 reason is an error too.
 
 **Two more frontmatter keys** make a set of compact documents something a tool
