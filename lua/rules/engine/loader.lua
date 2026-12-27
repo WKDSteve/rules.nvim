@@ -55,10 +55,12 @@ local function place_of(rel)
 end
 
 --- What the file listing below `dir` leaves out without a word, one line each: a folder that cannot be read. Its rules
---- would be missing and every check would still call the ruleset whole.
+--- would be missing and every check would still call the ruleset whole. So is a link to a folder in or as `_rules`,
+--- `_retired` or `_layouts`: the listing does not go into it (a link may lead back up), rules and taken ids with it.
 ---@param dir string
 ---@param out string[]
-local function unwalked(dir, out)
+---@param inside boolean|nil  `dir` is, or is below, one of the folders of a ruleset
+local function unwalked(dir, out, inside)
   local handle, err = vim.uv.fs_scandir(dir)
   if not handle then
     out[#out + 1] = ("%s: the folder could not be read (%s)"):format(dir, err)
@@ -71,8 +73,11 @@ local function unwalked(dir, out)
     end
     local path = dir .. "/" .. name
     kind = kind or (vim.uv.fs_lstat(path) or {}).type
+    local own = inside or name == M.RULES_DIR or name == M.RETIRED_DIR or name == "_layouts"
     if kind == "directory" and not vim.tbl_contains(fswalk.SKIP_DIRS, name) then
-      unwalked(path, out)
+      unwalked(path, out, own)
+    elseif kind == "link" and own and vim.fn.isdirectory(path) == 1 then
+      out[#out + 1] = ("%s: a linked folder is not read: put the folder itself here"):format(path)
     end
   end
 end

@@ -26,6 +26,35 @@ local function ruleset()
 end
 
 describe("a folder of a ruleset", function()
+  for _, name in ipairs({ "_rules/BBB", "_retired", "_layouts" }) do
+    it(("that is a link, as %s, is told"):format(name), function()
+      local root = ruleset()
+      local outside = vim.fs.normalize(vim.fn.tempname())
+      vim.fn.mkdir(outside, "p")
+      vim.fn.delete(root .. "/" .. name, "rf")
+      vim.fn.mkdir(vim.fs.dirname(root .. "/" .. name), "p")
+      if vim.uv.fs_symlink(outside, root .. "/" .. name, { dir = true, junction = true }) ~= true then
+        print("n/a  no link can be made on this machine")
+        return
+      end
+      local _, errors = loader.load({ root }, { resolved = true })
+      assert.are.equal(1, #errors)
+      assert.is_truthy(errors[1]:find(name .. ": a linked folder is not read", 1, true))
+    end)
+  end
+
+  it("that is a link elsewhere in the ruleset is nobody's business", function()
+    local root = ruleset()
+    local outside = vim.fs.normalize(vim.fn.tempname())
+    vim.fn.mkdir(outside, "p")
+    if vim.uv.fs_symlink(outside, root .. "/assets", { dir = true, junction = true }) ~= true then
+      print("n/a  no link can be made on this machine")
+      return
+    end
+    local _, errors = loader.load({ root }, { resolved = true })
+    assert.are.same({}, errors)
+  end)
+
   it("that cannot be read is told", function()
     local root = ruleset()
     local dir = root .. "/_rules/BBB"
