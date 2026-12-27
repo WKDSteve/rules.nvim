@@ -31,6 +31,9 @@
 | `:RulesVault cdx` | `[<ruleset>\|<ID>\|<FAMILY>] [<part>]` | `--rel` | Copies a prompt for an agent session to the `+` register (the same thin path as `:TasksVault cdx`) |
 | `:RulesVault create` | `[<dir>] [<name>]` | `--git`, `--yes`, `--force` | Makes a rules vault: lists what happens and the step that is left to you, asks, then makes the missing files. Never overwrites a file, never adds a remote. When another vault is in use, the plan question says so and asks (`--yes` without `--force`, or no one to ask, still refuses) |
 
+`:Rules check`, `gate`, `catalog` and `agent` refuse a word they have no place for (`unexpected argument: …`) and do
+nothing; a blank in a path is written with a backslash before it.
+
 **In a vault on more than one machine: pull before you create** (`git pull` in the vault). Ids are given under a lock per
 machine, so two machines that make a rule in one family without a pull in between make the same id. When the vault is a git
 repository that lies behind its upstream (what the last `git fetch` knows; the engine never fetches), `:Rules new` makes the

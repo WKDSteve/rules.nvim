@@ -126,6 +126,17 @@ local function register_argtypes()
   })
 end
 
+--- Say the words a route has no place for. A command that acted on the rest would report as done what it left out.
+---@param words string[]|nil
+---@return boolean stray  the route must do nothing
+local function stray(words)
+  if words and #words > 0 then
+    notify.error("unexpected argument: " .. table.concat(words, " "))
+    return true
+  end
+  return false
+end
+
 --- Create the `:Rules` and `:RulesVault` verbs.
 ---@return nil
 function M.setup()
@@ -149,6 +160,9 @@ function M.setup()
       },
       desc = "Sweep one rule family (--family=PREFIX) across PATH (default: cwd), --format=json|work-list: machine-readable",
       run = function(ctx)
+        if stray(ctx.rest) then
+          return
+        end
         if not ctx.flags.family then
           notify.error(":Rules check needs --family=<PREFIX>, e.g. --family=DEP")
           return
@@ -184,6 +198,9 @@ function M.setup()
       },
       desc = "Run a configured gate (setup({ gates = {...} })), --diff=<git-ref> to scope to that diff",
       run = function(ctx)
+        if stray(ctx.rest) then
+          return
+        end
         if not ctx.args.name then
           notify.error(":Rules gate needs a name, e.g. :Rules gate release")
           return
@@ -257,6 +274,9 @@ function M.setup()
       },
       desc = "Build the reading documents of a one-file-per-rule ruleset from its layouts; --check for CI",
       run = function(ctx)
+        if stray(ctx.rest) then
+          return
+        end
         ---Build (or check) and tell what came of it. Returns the documents that are out of date.
         ---@param check boolean
         ---@return string[] stale
@@ -339,6 +359,10 @@ function M.setup()
       desc = "Ask a model (ai.nvim) about manual rules: an ID, or --family=PREFIX --manual; the answers go to :Rules review."
         .. " --intent=FILE takes a finding",
       run = function(ctx)
+        -- an intent names its own rule: an id beside it is a stray word too
+        if stray(ctx.flags.intent and ctx.args.id and vim.list_extend({ ctx.args.id }, ctx.rest or {}) or ctx.rest) then
+          return
+        end
         if ctx.flags.intent then
           return require("rules.ui.cmd").intent(ctx)
         end
