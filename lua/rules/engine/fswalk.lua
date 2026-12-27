@@ -28,6 +28,7 @@ local M = {}
 --- real. A `:cnext` into one of the duplicates also lands in another
 --- session's working tree, not this one's.
 local SKIP_DIRS = { ".git", ".deps", ".claude" }
+M.SKIP_DIRS = SKIP_DIRS
 
 --- Every file under `root`, skipping VCS/dependency directories.
 ---

@@ -472,6 +472,8 @@ families: all
   `--check` reports it as `stale`. Any other file in the folder (written by
   hand, not Markdown) is an error and is never touched.
 
+A folder of a ruleset that cannot be read is a load error: what it holds would be missing without a word.
+
 A layout whose frontmatter is not closed, or that holds merge-conflict markers (`<<<<<<<` or `>>>>>>>`, outside a
 code fence), is a load error and no document is written
 or removed for it: it would otherwise pass for an ordinary document, and its own document for one no layout makes.

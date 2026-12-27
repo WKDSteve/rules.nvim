@@ -54,10 +54,34 @@ local function place_of(rel)
   return (in_rules and not is_readme(name)) and "rules" or "other"
 end
 
+--- What the file listing below `dir` leaves out without a word, one line each: a folder that cannot be read. Its rules
+--- would be missing and every check would still call the ruleset whole.
+---@param dir string
+---@param out string[]
+local function unwalked(dir, out)
+  local handle, err = vim.uv.fs_scandir(dir)
+  if not handle then
+    out[#out + 1] = ("%s: the folder could not be read (%s)"):format(dir, err)
+    return
+  end
+  while true do
+    local name, kind = vim.uv.fs_scandir_next(handle)
+    if not name then
+      return
+    end
+    local path = dir .. "/" .. name
+    kind = kind or (vim.uv.fs_lstat(path) or {}).type
+    if kind == "directory" and not vim.tbl_contains(fswalk.SKIP_DIRS, name) then
+      unwalked(path, out)
+    end
+  end
+end
+
 ---@class Rules.RulesetScan
 ---@field live string[]  the `.md` files that are read for rules
 ---@field strict table<string, true>  of those, the files in a `_rules` folder: each has to yield a rule
 ---@field retired string[]  the `.md` files of the `_retired` folders: never read for rules, but their ids are taken
+---@field faults string[]  what of the ruleset could not be looked at
 
 --- Every `.md` file reachable from `path` — itself if it already is one.
 ---@param path string
@@ -68,7 +92,7 @@ end
 ---   has zero `.md` files in it, which is not an error (ERR-11)
 local function scan(path, resolved)
   local expanded = resolved and path or expand_path(path)
-  local out = { live = {}, strict = {}, retired = {} }
+  local out = { live = {}, strict = {}, retired = {}, faults = {} }
 
   if vim.fn.isdirectory(expanded) == 1 then
     -- `fswalk.files` (a literal `uv.fs_scandir` walk), not `vim.fn.globpath`:
@@ -79,6 +103,7 @@ local function scan(path, resolved)
     -- despite `isdirectory` above confirming the directory genuinely exists.
     -- `fswalk` never interprets `path`, only lists what is actually there.
     local base = (expanded:gsub("\\", "/")):gsub("/+$", "")
+    unwalked(base, out.faults)
     for _, file in ipairs(fswalk.files(expanded)) do
       if file:match("%.md$") then
         -- by the path inside the ruleset: a folder named `_retired` above the ruleset is none of this
@@ -270,6 +295,7 @@ function M.load(ruleset_paths, opts)
     if path_err then
       errors[#errors + 1] = path_err
     end
+    vim.list_extend(errors, found.faults)
     for _, file in ipairs(found.live) do
       local canonical = canonical_of(file)
       if not seen_files[canonical] then
