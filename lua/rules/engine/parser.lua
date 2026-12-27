@@ -316,7 +316,13 @@ local function broken_layout(lines)
       layout = true
     elseif is_conflict(line) or line:match("^=======[ \t]*$") then
       marker = marker or i
-    elseif not key_of(line) and not is_blank(line) and not line:match("^%s*#") then
+    elseif
+      not key_of(line)
+      and not is_blank(line)
+      and not line:match("^%s*#")
+      and not line:match("^[ \t]")
+      and not line:match("^%-[ \t]")
+    then
       break
     end
   end
@@ -337,16 +343,16 @@ end
 ---@param from integer
 ---@return integer|nil line
 local function conflict_after(lines, from)
-  local fence = 0
+  local open = nil ---`type string|nil  the fence a code block was opened with
   for i = from + 1, #lines do
     local line = lines[i]
-    if fence > 0 then
-      local ticks = line:match("^(`+)%s*$")
-      if ticks and #ticks >= fence then
-        fence = 0
+    if open then
+      local run = line:match("^(`+)%s*$") or line:match("^(~+)%s*$")
+      if run and run:sub(1, 1) == open:sub(1, 1) and #run >= #open then
+        open = nil
       end
-    elseif line:match("^```") then
-      fence = #line:match("^(`+)")
+    elseif line:match("^```") or line:match("^~~~") then
+      open = line:match("^(`+)") or line:match("^(~+)")
     elseif is_conflict(line) then
       return i
     end

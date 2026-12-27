@@ -128,3 +128,31 @@ describe("a damaged layout", function()
     assert.are.same({}, errors)
   end)
 end)
+
+describe("a layout that only looks unusual", function()
+  it("is built: a list over several lines in the frontmatter, and markers shown in a ~~~ block", function()
+    local root = ruleset()
+    write(root .. "/_layouts/bbb.md", {
+      "---",
+      "kind: layout",
+      "output: gen/BBB.md",
+      "folder: gen",
+      "tags:",
+      "  - one",
+      "- two",
+      "---",
+      "# T",
+      "",
+      "~~~",
+      "<<<<<<< ours",
+      "~~~",
+      "",
+      "{{family BBB}}",
+    })
+    local _, errors = loader.load({ root }, { resolved = true })
+    assert.are.same({}, errors)
+    for _, result in ipairs((catalog.build(root, { resolved = true }))) do
+      assert.are.same({}, result.problems)
+    end
+  end)
+end)
