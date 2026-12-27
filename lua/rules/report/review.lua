@@ -161,7 +161,11 @@ function M.waive(root, proposal, reason, after)
       notify.info("not waived: a waiver needs a reason")
       return
     end
-    local result = require("rules.ui.cmd").run({ { op = "waive", id = proposal.rule.id, reason = text } }, false)
+    -- the project of the review, not the working directory of the moment the reason was given
+    local op = { op = "waive", id = proposal.rule.id, reason = text }
+    local door = require("rules.write")
+    local result = door.run({ op }, { contract = require("rules.contract").editor_opts({ project = root }) })
+    door.say(result, { op })
     if result.ok then
       agent.drop(root, proposal.rule.id)
       -- a waiver is applied to a failing check; this rule has none, so its result stays `manual`

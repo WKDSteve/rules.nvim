@@ -307,6 +307,24 @@ describe(":Rules review", function()
       assert.are.equal(0, vim.fn.filereadable(verdicts.path(root)))
     end)
 
+    it("writes into the reviewed project when the working directory changed while the reason was asked", function()
+      ask_family("DEP")
+      local buf = open()
+      local other = base .. "/other"
+      write_raw(other .. "/lua/b.lua", "return 1")
+      local original_input = vim.ui.input
+      vim.ui.input = function(_, cb)
+        vim.fn.chdir(other)
+        cb("known, ticket 7")
+      end
+
+      press(buf, "w", "PROPOSED violation DEP-01")
+      vim.ui.input = original_input
+
+      assert.are.equal("known, ticket 7", (waivers.load_entries(root)["DEP-01"] or {}).reason)
+      assert.are.same({}, waivers.load_entries(other))
+    end)
+
     it("writes nothing without a reason", function()
       ask_family("DEP")
       local buf = open()
