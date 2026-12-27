@@ -38,19 +38,35 @@ function M.is_md(path)
   return path:sub(-3):lower() == ".md"
 end
 
---- The file that is there for `path` (which ends in `.md`) with the extension in any case, `.md` first; nil when
---- there is none. On a case-sensitive file system `a.md` and `a.MD` are two files, so a look at one name is not enough
---- to say that a name is free, or that a file is gone.
+--- The file that is there for `path` (which ends in `.md`) with the extension in any case, under the name it has on
+--- disk, `.md` first; nil when there is none. On a case-sensitive file system `a.md` and `a.MD` are two files, so a look
+--- at one name is not enough to say that a name is free, or that a file is gone; where case is ignored the look at
+--- `a.md` finds `a.MD`, so the name is read from the folder.
 ---@param path string
 ---@return string|nil
 function M.existing_md(path)
-  local stem = path:sub(1, -4)
-  for _, ext in ipairs({ ".md", ".MD", ".Md", ".mD" }) do
-    if (vim.uv or vim.loop).fs_lstat(stem .. ext) then
-      return stem .. ext
+  local uv = vim.uv or vim.loop
+  local dir, name = path:match("^(.*)[/\\]([^/\\]+)$")
+  if not dir then
+    return nil
+  end
+  local stem = name:sub(1, -4)
+  local scan = uv.fs_scandir(dir)
+  local other ---@type string|nil
+  while scan do
+    local entry = uv.fs_scandir_next(scan)
+    if not entry then
+      break
+    end
+    if entry == name then
+      return path
+    end
+    if #entry == #name and entry:sub(1, #stem) == stem and M.is_md(entry) then
+      other = other or (dir .. "/" .. entry)
     end
   end
-  return nil
+  -- another spelling of the stem, on a file system that ignores it
+  return other or (uv.fs_lstat(path) and path or nil)
 end
 
 --- Every file under `root`, skipping VCS/dependency directories.
