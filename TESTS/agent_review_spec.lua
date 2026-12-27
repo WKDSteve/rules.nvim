@@ -318,8 +318,19 @@ describe(":Rules review", function()
         cb("known, ticket 7")
       end
 
+      local said = {}
+      local original_notify = vim.notify
+      vim.notify = function(message)
+        said[#said + 1] = tostring(message)
+      end
       press(buf, "w", "PROPOSED violation DEP-01")
-      vim.ui.input = original_input
+      vim.wait(500, function()
+        return table.concat(said, "\n"):find(".rules-waivers", 1, true) ~= nil
+      end)
+      vim.ui.input, vim.notify = original_input, original_notify
+
+      local shown = table.concat(said, "\n"):gsub("\\", "/")
+      assert.truthy(shown:find(root:gsub("\\", "/") .. "/.rules-waivers", 1, true), shown)
 
       assert.are.equal("known, ticket 7", (waivers.load_entries(root)["DEP-01"] or {}).reason)
       assert.are.same({}, waivers.load_entries(other))

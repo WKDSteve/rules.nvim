@@ -165,7 +165,9 @@ function M.waive(root, proposal, reason, after)
     local op = { op = "waive", id = proposal.rule.id, reason = text }
     local door = require("rules.write")
     local result = door.run({ op }, { contract = require("rules.contract").editor_opts({ project = root }) })
-    door.say(result, { op })
+    -- the message names the file as the request names the project: by its folder, once the working directory is another
+    local elsewhere = not require("lib.nvim.fs.same_path")(root, vim.fn.getcwd())
+    door.say(result, { elsewhere and vim.tbl_extend("force", op, { project = root }) or op })
     if result.ok then
       agent.drop(root, proposal.rule.id)
       -- a waiver is applied to a failing check; this rule has none, so its result stays `manual`
