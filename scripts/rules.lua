@@ -23,6 +23,10 @@
 --        the Markdown link for the text of the rule. The rule is not changed. Exit 1 when nothing was attached.
 -- list   `rules.list` with the parameters as flags; `--format=json` is the only format.
 --
+-- A flag belongs to the commands that list it (`--params` to call; `--format`, `--family`, `--severity`, `--limit`,
+-- `--offset` to list; `--family`, `--severity`, `--yes` to intent; `--name`, `--kind` to attach); OPTIONS go with all.
+-- Any other is wrong usage and nothing runs.
+--
 -- Exit code: 0 an answer, 1 an error document (also on stdout), 2 wrong usage or no lib.nvim.
 -- lib.nvim is found through $LIB_NVIM_DIR, $LIB_NVIM_PATH, $REPOS_DIR/lib.nvim, .deps/lib.nvim, a sibling
 -- checkout, then lazy.nvim's data folder.
@@ -155,7 +159,24 @@ for i = 2, #_G.arg do
   end
 end
 
-if (flags.name or flags.kind) and command ~= "attach" then
+-- a flag the command does not read would be dropped without a word: nothing runs. The options that say where the
+-- rules are (`rulesets`, `gates`, `trust` above, `vault`, `project`) go with every command.
+local APPLIES = {
+  call = { params = true },
+  list = { format = true, family = true, severity = true, limit = true, offset = true },
+  locate = {},
+  intent = { family = true, severity = true, yes = true },
+  attach = { name = true, kind = true },
+}
+local stray = {}
+for key in pairs(flags) do
+  if key ~= "vault" and key ~= "project" and not APPLIES[command][key] then
+    stray[#stray + 1] = "--" .. key
+  end
+end
+if #stray > 0 then
+  table.sort(stray)
+  io.stderr:write("error: ", table.concat(stray, ", "), " does not apply to `", command, "`\n")
   usage()
 end
 

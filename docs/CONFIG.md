@@ -414,6 +414,10 @@ nvim --headless -u NONE -i NONE -n -l scripts/ruleset.lua check --vault=~/rules-
 nvim --headless -u NONE -i NONE -n -l scripts/ruleset.lua check --waivers --project=. @vault/lua   # also: no expired waiver in ./.rules-waivers.json
 ```
 
+A flag of `rules.lua` belongs to the command that reads it (`--params` to `call`; `--format`, `--family`, `--severity`,
+`--limit`, `--offset` to `list`; `--family`, `--severity`, `--yes` to `intent`; `--name`, `--kind` to `attach`). The
+options below go with every command. Any other flag is wrong usage (exit 2) and nothing runs.
+
 | | |
 | --- | --- |
 | `$RULES_VAULT` | the vault |
