@@ -108,7 +108,7 @@ function M.start_diff(root, git_ref)
     if has_safe then
       args = safe.args("read", args)
     end
-    local ok, obj = pcall(vim.system, vim.list_extend({ "git" }, args), { text = true })
+    local ok, obj = pcall(vim.system, require("rules.util.start_argv")(vim.list_extend({ "git" }, args)), { text = true })
     return ok and obj or nil, not ok and tostring(obj) or nil
   end
   -- "--" ends the revisions: a value that is no ref but a path (`--diff=docs`) would else limit the diff to that

@@ -244,7 +244,8 @@ describe(":Rules review", function()
       local saved_system = vim.system
       ---@diagnostic disable-next-line: duplicate-set-field
       vim.system = function(argv, ...)
-        if argv[1] == "git" then
+        -- by its name: lib.nvim starts it by its full path
+        if vim.fs.basename((argv[1]:gsub("\\", "/"))):lower():gsub("%.exe$", "") == "git" then
           error("the editor waited for git " .. table.concat(argv, " "))
         end
         return saved_system(argv, ...)
