@@ -41,7 +41,8 @@ cmd(
 )
 cmd(
   "RulesVault open DEP",
-  [[_G.bufpath() == _G.real(_G.fx.lua .. "/_rules/DEP") and vim.bo.filetype == (vim.fn.has("nvim-0.13") == 1 and "directory" or "netrw")
+  [[_G.bufpath() == _G.real(_G.fx.lua .. "/_rules/DEP")
+    and vim.bo.filetype == (vim.fn.has("nvim-0.13") == 1 and "directory" or "netrw")
     and not vim.fn.execute("messages"):find("E%d+:")]],
   -- the explorer is netrw up to Neovim 0.12, |dir| since 0.13
   "opens the folder of the family (the editor's own explorer: there is no :Filetree)",
