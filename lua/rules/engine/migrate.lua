@@ -110,7 +110,7 @@ local function toc_of(doc_lines)
   return out
 end
 
---- Lines as the text `vim.diff` wants: each ends in a newline, none for no lines.
+--- Lines as the text `vim.text.diff` wants: each ends in a newline, none for no lines.
 ---@param list string[]
 ---@return string
 local function as_text(list)
@@ -474,7 +474,8 @@ function M.convert_document(output, text, layout_rel)
     local old = result.hand_toc or {}
     local new = toc_of(rendered_lines)
     -- a real line diff: a line that is inserted does not make every line after it count as changed
-    local hunks = vim.diff(as_text(old), as_text(new), { result_type = "indices" })
+    local differ = (vim.text and vim.text.diff) or vim.diff -- `vim.diff` is the name before Neovim 0.12
+    local hunks = differ(as_text(old), as_text(new), { result_type = "indices" })
     result.toc_lines_changed = 0
     result.toc_examples = {}
     for _, hunk in ipairs(hunks) do

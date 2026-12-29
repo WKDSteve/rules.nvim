@@ -272,6 +272,41 @@ describe("rules.engine.migrate.convert_document", function()
     assert.are.same({}, c.toc_examples, "an inserted line has no old line to show")
   end)
 
+  it("takes that line diff from vim.text.diff, the name of the function since Neovim 0.12", function()
+    local text = doc({
+      "# D",
+      "",
+      "- [A hand-made entry](#a)",
+      "- [Another](#b)",
+      "",
+      "## Real",
+      "",
+      "#### `A-1`",
+      "",
+      "```rule",
+      'id = "A-1",',
+      'severity = "critical",',
+      "```",
+      "",
+      "Text.",
+    })
+    -- where the editor has no `vim.text.diff` (before 0.12) the double stands where it would be
+    local real = vim.text.diff
+    local differ = real or vim.diff
+    local calls = 0
+    -- Test double: counts the calls and answers like the real function; restored below.
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.text.diff = function(...)
+      calls = calls + 1
+      return differ(...)
+    end
+    local ok, c = pcall(migrate.convert_document, "D.md", text)
+    vim.text.diff = real
+    assert.is_true(ok, tostring(c))
+    assert.are.equal("differs", c.toc)
+    assert.are.equal(1, calls)
+  end)
+
   it("has no table of contents to speak of in a document without one", function()
     local c = migrate.convert_document(
       "D.md",
