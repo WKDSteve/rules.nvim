@@ -13,6 +13,9 @@
 --- A file that is missing is made. A file that differs is not touched: the plan carries the difference, to be read and
 --- taken over by hand.
 ---
+--- A file that is missing and holds a rule id another ruleset of the vault has already is not made either: an id is
+--- unique across the vault, and the second one would be an error of every later check.
+---
 --- Not its job: asking, showing (`rules.ui.vault_cmd`).
 
 local M = {}
@@ -36,9 +39,10 @@ local MAX_LISTED = 30
 
 ---@class Rules.Pull.Item
 ---@field rel string                  # Below `rulesets/<name>/`.
----@field state "new"|"same"|"differs"
+---@field state "new"|"same"|"differs"|"taken"
 ---@field content string              # What the plugin ships.
 ---@field diff? string                # Vault to plugin, unified.
+---@field why? string                 # For "taken": which id is where already.
 
 ---@class Rules.Pull.Plan
 ---@field source Rules.Pull.Source
@@ -46,6 +50,7 @@ local MAX_LISTED = 30
 ---@field items Rules.Pull.Item[]
 ---@field new integer
 ---@field differs integer
+---@field taken integer    # Files not made because an id of theirs is in the vault already.
 ---@field runs_lua boolean # A file that is new or differs holds a `lua_predicate` check.
 
 ---@param path string
@@ -140,6 +145,48 @@ local function files(dir)
   return out, nil
 end
 
+--- The rule ids below the ruleset folder `dir`, the retired ones too (theirs stay taken), each with its file.
+---@param dir string
+---@return { id: string, file: string }[]
+local function ids_of(dir)
+  local loader = require("rules.engine.loader")
+  local out = {}
+  for _, rule in ipairs((loader.load({ dir }, { resolved = true }))) do
+    out[#out + 1] = { id = rule.id, file = vim.fs.normalize(rule.source_file, { expand_env = false }) }
+  end
+  for _, rule in ipairs(loader.retired(dir, { resolved = true })) do
+    out[#out + 1] = { id = rule.id, file = vim.fs.normalize(rule.file, { expand_env = false }) }
+  end
+  return out
+end
+
+--- The files of `source` that hold an id another ruleset of the vault has, and which id that is.
+---@param source Rules.Pull.Source
+---@param root string
+---@return table<string, string> why # By the path below `rules/`.
+local function taken_ids(source, root)
+  local offered = ids_of(source.dir)
+  if #offered == 0 then
+    return {}
+  end
+  local owner = {}
+  for name, kind in vim.fs.dir(root .. "/rulesets") do
+    if name ~= source.name and name:sub(1, 1) ~= "." and (kind == "directory" or kind == "link") then
+      for _, rule in ipairs(ids_of(root .. "/rulesets/" .. name)) do
+        owner[rule.id] = owner[rule.id] or name
+      end
+    end
+  end
+  local out = {}
+  for _, rule in ipairs(offered) do
+    if owner[rule.id] then
+      local rel = rule.file:sub(#source.dir + 2)
+      out[rel] = out[rel] or ("%s is in '%s' already"):format(rule.id, owner[rule.id])
+    end
+  end
+  return out
+end
+
 --- What a pull of `source` into the vault at `root` would do; writes nothing.
 ---@param source Rules.Pull.Source
 ---@param root string
@@ -175,7 +222,8 @@ function M.plan(source, root)
   end
 
   ---@type Rules.Pull.Plan
-  local plan = { source = source, root = root, items = {}, new = 0, differs = 0, runs_lua = false }
+  local plan = { source = source, root = root, items = {}, new = 0, differs = 0, taken = 0, runs_lua = false }
+  local taken = taken_ids(source, root)
   for _, rel in ipairs(rels) do
     local content = read(source.dir .. "/" .. rel)
     if not content then
@@ -194,10 +242,12 @@ function M.plan(source, root)
         local diff = (vim.text and vim.text.diff) or vim.diff
         item.diff = diff(a, b, { result_type = "unified", ctxlen = 3 })
       end
+    elseif taken[rel] then
+      item.state, item.why = "taken", taken[rel]
     end
     if item.state ~= "same" then
       plan[item.state] = plan[item.state] + 1
-      plan.runs_lua = plan.runs_lua or content:find("lua_predicate", 1, true) ~= nil
+      plan.runs_lua = plan.runs_lua or item.state ~= "taken" and content:find("lua_predicate", 1, true) ~= nil
     end
     plan.items[#plan.items + 1] = item
   end
@@ -253,12 +303,16 @@ function M.describe(plan)
     ("Ruleset '%s' of %s into %s/rulesets/%s"):format(plan.source.name, plan.source.plugin, plan.root, plan.source.name),
     ("%d new file(s), %d differing (kept as they are in the vault)"):format(plan.new, plan.differs),
   }
+  if plan.taken > 0 then
+    lines[#lines + 1] = ("%d file(s) not taken: a rule id is unique across the vault"):format(plan.taken)
+  end
   local listed = 0
   for _, item in ipairs(plan.items) do
     if item.state ~= "same" then
       listed = listed + 1
       if listed <= MAX_LISTED then
-        lines[#lines + 1] = ("  %s %s"):format(item.state == "new" and "new    " or "differs", item.rel)
+        local line = ("  %-7s %s"):format(item.state, item.rel)
+        lines[#lines + 1] = item.why and ("%s (%s)"):format(line, item.why) or line
       end
     end
   end

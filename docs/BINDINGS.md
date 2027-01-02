@@ -141,6 +141,10 @@ A plugin offers a ruleset with `rules/ruleset.json` at its root, and the files b
   committed.
 - A missing file is made. A file that differs **stays as it is**: the difference is shown (vault against plugin).
   Line ends do not count as a difference.
+- A file with a rule id that **another ruleset of the vault has already** is not made (the list says which id, and where
+  it is): ids are unique across the vault, also those of retired rules.
+- When the vault's `.rules.json` has a `rulesets` list, the new folder is not in it: the report says what to add. The
+  file is not changed.
 - The folder is the plugin's own. A ruleset folder that was not made by a pull from the same plugin (noted in
   `.pulled.json` there) is left alone altogether, so nothing a plugin ships can join rules you wrote.
 - Names that start with a dot are not taken. Links in the plugin's `rules/` folder are not followed, and nothing is written through a link that leads out of the

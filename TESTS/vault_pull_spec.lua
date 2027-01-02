@@ -111,6 +111,28 @@ describe("vault pull", function()
     assert.is_nil((pull.plan(pull.source(plugin), vault)))
   end)
 
+  it("does not take a rule whose id the vault has in another ruleset, also a retired one", function()
+    offer()
+    local function rule(id)
+      return ("---\nid: %s\nseverity: recommended\n---\n\n# `%s` — one\n\nText.\n"):format(id, id)
+    end
+    for _, id in ipairs({ "DEM-01", "DEM-02", "DEM-03" }) do
+      write(("%s/rules/_rules/DEM/%s.md"):format(plugin, id), rule(id))
+    end
+    write(vault .. "/rulesets/arbeit/_rules/DEM/DEM-01.md", rule("DEM-01"))
+    write(vault .. "/rulesets/alt/_retired/DEM-02.md", rule("DEM-02"))
+    local plan = assert(pull.plan(pull.source(plugin), vault))
+    assert.are.equal(2, plan.taken)
+    local said = table.concat(pull.describe(plan), "\n")
+    assert.truthy(said:find("DEM-01 is in 'arbeit' already", 1, true), said)
+    assert.truthy(said:find("DEM-02 is in 'alt' already", 1, true), said)
+    assert.are.same({ "README.md", "_rules/DEM/DEM-03.md" }, pull.apply(plan))
+
+    -- its own files are no clash the next time
+    plan = assert(pull.plan(pull.source(plugin), vault))
+    assert.are.same({ 0, 0, 2 }, { plan.new, plan.differs, plan.taken })
+  end)
+
   it("finds the offers of the plugins on the runtimepath", function()
     offer()
     vim.opt.rtp:append(plugin)
@@ -132,7 +154,10 @@ describe(":RulesVault pull", function()
     local cmd = require("rules.ui.vault_cmd")
     local before, notify, shown = vim.env.RULES_VAULT, vim.notify, nil
     vim.env.RULES_VAULT = vault
-    vim.notify = function() end
+    local said = ""
+    vim.notify = function(text)
+      said = said .. tostring(text) .. "\n"
+    end
     no_toast.block()
     cmd.show = function(lines)
       shown = lines
@@ -144,10 +169,21 @@ describe(":RulesVault pull", function()
       run()
       assert.are.equal("a\n", read(vault .. "/rulesets/demo/a.md"))
       assert.is_nil(shown)
+      assert.is_nil(said:find("leaves it out", 1, true), said)
       write(vault .. "/rulesets/demo/a.md", "mine\n")
       run()
       assert.are.equal("mine\n", read(vault .. "/rulesets/demo/a.md"))
       assert.is_true(vim.tbl_contains(assert(shown), "-mine"))
+
+      -- a list in the vault's own settings leaves the new folder out
+      write(vault .. "/rulesets/own/b.md", "b\n")
+      write(vault .. "/.rules.json", '{"rulesets":["rulesets/own"]}')
+      write(plugin .. "/rules/c.md", "c\n")
+      require("rules.settings").reset()
+      said = ""
+      run()
+      assert.are.equal("c\n", read(vault .. "/rulesets/demo/c.md"))
+      assert.truthy(said:find('add "rulesets/demo"', 1, true), said)
     end)
     no_toast.restore()
     vim.env.RULES_VAULT, vim.notify, cmd.show = before, notify, nil

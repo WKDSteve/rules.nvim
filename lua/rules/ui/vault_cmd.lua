@@ -735,6 +735,23 @@ end
 
 -- ── pull ─────────────────────────────────────────────────────────────────────────────
 
+---Whether the vault in use offers the ruleset `name`: a list in its `.rules.json` replaces the discovery of the
+---folders, so a new folder can be there and not be read. `true` also when the vault cannot tell.
+---@param name string
+---@return boolean
+local function offers_ruleset(name)
+  local ctx = ops.context()
+  if not ctx then
+    return true
+  end
+  for _, rs in ipairs(ctx.rulesets) do
+    if ops.same_path(rs.dir, ctx.root .. "/rulesets/" .. name) then
+      return true
+    end
+  end
+  return false
+end
+
 ---`:RulesVault pull [<plugin>|<dir>] [--yes]`
 ---
 ---Takes the public ruleset a plugin ships (`rules.vault_pull`) into the vault. Says first what would happen and asks;
@@ -760,7 +777,7 @@ function M.pull(ctx)
       end
     end
     if plan.new == 0 then
-      if plan.differs == 0 then
+      if plan.differs + plan.taken == 0 then
         notify.info(("%s: the vault has every file of %s already"):format(source.name, source.plugin))
         return
       end
@@ -775,6 +792,12 @@ function M.pull(ctx)
       end
       local lines = pull.describe(plan)
       lines[#lines + 1] = ("%d file(s) made. Nothing is committed."):format(#made)
+      if not offers_ruleset(source.name) then
+        lines[#lines + 1] = ('The `rulesets` list in %s/.rules.json leaves it out: add "rulesets/%s" there to use it.'):format(
+          vctx.root,
+          source.name
+        )
+      end
       notify.info(table.concat(lines, "\n"))
       show_diff()
     end
