@@ -125,20 +125,20 @@ ask(
 
 -- ---------- waive / renew / unwaive ----------
 cmd(
-  "Rules waive DEP-01 reason=legacy code expires=2027-01-01 paths=main.lua",
+  "Rules waive DEP-01 reason=legacy code expires=2098-01-01 paths=main.lua",
   [[vim.json.decode(_G.waivers()) ~= nil and _G.waivers():find('"DEP-01"', 1, true)
-    and _G.waivers():find("legacy code", 1, true) and _G.waivers():find("2027-01-01", 1, true)
-    and _G.waivers():find("main.lua", 1, true) and _G.said("waived DEP-01 through 2027-01-01 in .rules-waivers.json", true)]],
+    and _G.waivers():find("legacy code", 1, true) and _G.waivers():find("2098-01-01", 1, true)
+    and _G.waivers():find("main.lua", 1, true) and _G.said("waived DEP-01 through 2098-01-01 in .rules-waivers.json", true)]],
   "writes the waiver with reason, last day and paths into the project"
 )
 add({ keys = ":Rules check --family=DEP<CR>", note = ":Rules check after the waiver" })
 add({ expect = [[#vim.fn.getqflist() == 0]], note = "the waived finding no longer flags" })
 add({ keys = ":tabclose<CR>" })
 cmd(
-  "Rules renew DEP-01 expires=2027-06-30",
-  [[_G.waivers():find("2027-06-30", 1, true) and not _G.waivers():find("2027-01-01", 1, true)
+  "Rules renew DEP-01 expires=2098-06-30",
+  [[_G.waivers():find("2098-06-30", 1, true) and not _G.waivers():find("2098-01-01", 1, true)
     and _G.waivers():find("legacy code", 1, true) and _G.waivers():find("main.lua", 1, true)
-    and _G.said("renewed the waiver of DEP-01 through 2027-06-30", true)]],
+    and _G.said("renewed the waiver of DEP-01 through 2098-06-30", true)]],
   "gives the waiver a new last day; reason and paths stay"
 )
 ask(
