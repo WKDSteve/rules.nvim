@@ -131,6 +131,11 @@ describe("vault pull", function()
     -- its own files are no clash the next time
     plan = assert(pull.plan(pull.source(plugin), vault))
     assert.are.same({ 0, 0, 2 }, { plan.new, plan.differs, plan.taken })
+
+    -- a rule the plugin moved would be there twice
+    write(plugin .. "/rules/_retired/DEM-03.md", rule("DEM-03"))
+    plan = assert(pull.plan(pull.source(plugin), vault))
+    assert.are.same({ 0, 3 }, { plan.new, plan.taken })
   end)
 
   it("finds the offers of the plugins on the runtimepath", function()

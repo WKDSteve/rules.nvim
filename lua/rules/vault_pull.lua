@@ -13,8 +13,9 @@
 --- A file that is missing is made. A file that differs is not touched: the plan carries the difference, to be read and
 --- taken over by hand.
 ---
---- A file that is missing and holds a rule id another ruleset of the vault has already is not made either: an id is
---- unique across the vault, and the second one would be an error of every later check.
+--- A file that is missing and holds a rule id the vault has already (in another ruleset, or in the same one under
+--- another path: the plugin moved the rule) is not made either: an id is unique across the vault, and the second one
+--- would be an error of every later check.
 ---
 --- Not its job: asking, showing (`rules.ui.vault_cmd`).
 
@@ -160,7 +161,7 @@ local function ids_of(dir)
   return out
 end
 
---- The files of `source` that hold an id another ruleset of the vault has, and which id that is.
+--- The files of `source` that hold an id a ruleset of the vault has, and which id that is.
 ---@param source Rules.Pull.Source
 ---@param root string
 ---@return table<string, string> why # By the path below `rules/`.
@@ -171,7 +172,7 @@ local function taken_ids(source, root)
   end
   local owner = {}
   for name, kind in vim.fs.dir(root .. "/rulesets") do
-    if name ~= source.name and name:sub(1, 1) ~= "." and (kind == "directory" or kind == "link") then
+    if name:sub(1, 1) ~= "." and (kind == "directory" or kind == "link") then
       for _, rule in ipairs(ids_of(root .. "/rulesets/" .. name)) do
         owner[rule.id] = owner[rule.id] or name
       end
