@@ -82,6 +82,7 @@ left out. At most 256 KiB.
 | `sources` | none | `"rules.sources"`: the files, each with its `etag`. |
 | `waivers` | `project` | `"rules.waivers"`: the waivers of a project, each with `expired` and `known`, see [Waivers](#waivers). |
 | `rulesets` | none | `"rules.rulesets"`: the loaded rulesets (`name`, `folder`, `in_vault`; an empty one too) and the `archived` folder names of the vault, see [Rulesets](#rulesets). No path. |
+| `pulls` | none | `"rules.pulls"`: every plugin that offers a public ruleset, with what a pull would do (new files, differences, rules left out, whether a check is Lua code) and the `token` of that plan. Writes nothing, no path. See [Pulling a plugin's ruleset](#pulling-a-plugins-ruleset). |
 | `groupings` | none | `"rules.groupings"`: the fields a view of the rules groups by, their values in order and how a drag between two groups is written (`mode`), one field per layout with the section of each of its rules, see [Groupings](#groupings). |
 | `views` | none | `"rules.views"`: the saved views of the vault (`<vault>/views/<slug>.md`) and the files that are no view (`problems`), see [Views](#views). |
 | `ops` | `client_op_id`, `dry_run`, `ops`, `upload_dir` (flat: the fields are the request's own; `upload_dir`, an absolute folder, only from the program that runs the engine, see `attach`) | `rules.result`: one entry per operation, see [rules-ops/1](#rules-ops1-write). |
@@ -195,6 +196,7 @@ is true only if all entries are. `dry_run` checks everything and writes nothing.
 | `attach` | `id`, `upload`, `name`, `kind`? | Copies a file to the files of the rule ([Files of a rule](RULESET-FORMAT.md#files-of-a-rule)): `assets/<ID>-<name>`, or below it in the folder of `kind` (`video`, `image`, `screenshot`). Answers `attached` { `file` (the copy inside the ruleset), `link` (the Markdown for the text of the rule) }; the rule is not changed, a `set` puts the link into its text. `upload` is the plain name of a file in `upload_dir`, a field of the request (beside `ops`) that only the program running the engine sets: the engine takes no other path, and checks after resolving every link that the file lies in that folder (`forbidden` otherwise). A `dry_run` may be asked before the file is in the folder (it checks the rule, the name, the kind and the target). A file of that name that is there already is a `conflict` (`details.file`), never replaced. No `inverse`: no operation deletes a file. |
 | `view_save` | `id`?, `view`, `if_match`? | Makes or replaces a saved view (`"rules.views"`). `view` is `{ title, display, group_by, group_by2?, collapsed?, select? }`: the title one line of at most 300 characters, `display` `columns`, `list` or `matrix`, `group_by` a field of `"rules.groupings"` (`family`, `severity`, `status`, `waiver`, or `layout:<ruleset>:<output>`), `group_by2` only for a `matrix` and another field, `select` with `families`, `severities`, `statuses`, `rulesets` (lists, empty narrows nothing) and `query`, at most 100 entries of at most 300 characters in a list. Without `id` a new file `<vault>/views/<slug>.md` is made, the name taken from the title (a taken one gets `-2`, `-3`); with `id` that view is replaced, only on the version read (a view that exists and no `if_match`, or a stale one, is a `conflict`); an `id` that is free is made. The same view again is `unchanged`. `inverse`: a `view_delete` of a view made, a `view_save` of the old view for a change. |
 | `view_delete` | `id`, `if_match` | Deletes a saved view, on the version read: `if_match` is required (a view is shared by every machine of the vault; missing: `invalid_argument`, stale: `conflict`). `inverse`: a `view_save` that makes it again. |
+| `pull_ruleset` | `plugin`, `if_match` | Makes the missing files of the public ruleset of `plugin` in the vault, only if the plan is still the one `if_match` names (the `token` of `"rules.pulls"`), else `conflict`. Never writes over a file. Outcomes `pulled`, `unchanged`, `would_pull`. `inverse`: `archive_ruleset`, when the pull made the ruleset. |
 | `create_ruleset` | `name` | Makes a ruleset in the vault: `rulesets/<name>/_rules/.gitkeep` and `_layouts/.gitkeep`, and adds `rulesets/<name>` to the `rulesets` list of the vault's `.rules.json` when that file has a list that does not offer it. `name`: letters, digits, `.`, `_`, `-`, starting with a letter or digit, no Windows device name. A folder of that name in any letter case is `conflict`. `inverse`: `archive_ruleset`. See [Rulesets](#rulesets). |
 | `archive_ruleset` | `name` | MOVES `rulesets/<name>` to `archive/rulesets/<name>` and takes it out of the `.rules.json` list. Never deletes. The last ruleset of the vault is not archived (`invalid_argument`); a name already in the archive is `conflict`. `inverse`: `restore_ruleset`. |
 | `restore_ruleset` | `name` | Moves `archive/rulesets/<name>` back and lists it again. `inverse`: `archive_ruleset`. |
@@ -321,6 +323,14 @@ A file without a list offers every folder under `rulesets/`, and is not touched.
 whole request before anything moves. One writer at a time over the vault (a hidden lock file beside the vault's `.rules.json`,
 removed again); an operation that fails half way puts back what it moved. Archived rulesets lie under `archive/rulesets/` in the vault:
 outside `rulesets/`, so no scan reads them, and still inside the repository, so git keeps their history.
+
+## Pulling a plugin's ruleset
+
+`pulls` and `pull_ruleset` are `:RulesVault pull` for a client without an editor. A plugin offers a ruleset with
+`rules/ruleset.json` (`{ "public": true, "name": "..." }`) in its folder. The engine finds the plugins on its
+runtimepath and in the folders beside its own (where a plugin manager installs them); a request names a plugin, never
+a path. Read the plan, show it, ask, then send `pull_ruleset` with the plan's `token`. When `runs_lua` is true, say
+before asking that those rules run as code in the vault.
 
 ## Waivers
 

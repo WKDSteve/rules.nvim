@@ -1594,6 +1594,7 @@ door = ops_lib.make({
     "create_ruleset",
     "archive_ruleset",
     "restore_ruleset",
+    "pull_ruleset",
     "view_save",
     "view_delete",
   },
@@ -1625,6 +1626,12 @@ door = ops_lib.make({
       fields = { name = "string" },
       run = function(op, ctx)
         return rsops.archive(op, ctx, door)
+      end,
+    },
+    pull_ruleset = {
+      fields = { plugin = "string", if_match = "string" },
+      run = function(op, ctx)
+        return require("rules.pull_ops").pull(op, ctx, door)
       end,
     },
     restore_ruleset = {

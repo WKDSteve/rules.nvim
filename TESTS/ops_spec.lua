@@ -1207,6 +1207,7 @@ describe("rules-ops/1 the whole request", function()
       "create_ruleset",
       "archive_ruleset",
       "restore_ruleset",
+      "pull_ruleset",
       "view_save",
       "view_delete",
     }, doc.ops)

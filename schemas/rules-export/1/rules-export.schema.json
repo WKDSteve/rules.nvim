@@ -12,6 +12,7 @@
     { "$ref": "#/$defs/sources" },
     { "$ref": "#/$defs/waivers" },
     { "$ref": "#/$defs/rulesets" },
+    { "$ref": "#/$defs/pulls" },
     { "$ref": "#/$defs/groupings" },
     { "$ref": "#/$defs/views" },
     { "$ref": "#/$defs/result" },
@@ -338,6 +339,52 @@
         }
       ]
     },
+    "pulls": {
+      "title": "rules.pulls: the public rulesets plugins offer, and what a pull of each would do to the vault.",
+      "allOf": [
+        { "$ref": "#/$defs/head" },
+        {
+          "type": "object",
+          "required": ["kind", "items", "rev", "digest"],
+          "properties": {
+            "kind": { "const": "rules.pulls" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["plugin", "ruleset", "listed", "new", "differs", "taken", "runs_lua", "files"],
+                "properties": {
+                  "plugin": { "type": "string", "description": "the name of the plugin folder; what pull_ruleset takes" },
+                  "ruleset": { "type": "string", "description": "the folder under rulesets/ of the vault" },
+                  "listed": { "type": "boolean", "description": "false: the rulesets list of the vault's .rules.json leaves this one out" },
+                  "new": { "type": "integer", "description": "files a pull makes" },
+                  "differs": { "type": "integer", "description": "files that differ; they stay as they are in the vault" },
+                  "taken": { "type": "integer", "description": "files not made: a rule id of theirs is in the vault already" },
+                  "runs_lua": { "type": "boolean", "description": "a new or differing file holds a lua_predicate check: in the vault that code runs with a check" },
+                  "token": { "type": "string", "description": "identifies this plan; if_match of pull_ruleset. Absent when blocked" },
+                  "blocked": { "type": "string", "description": "why there is no plan (a folder of that name that is not the plugin's, for one)" },
+                  "diff_cut": { "type": "boolean", "description": "some differences were too large to carry" },
+                  "files": {
+                    "type": "array",
+                    "description": "the files that are not the same in the vault",
+                    "items": {
+                      "type": "object",
+                      "required": ["path", "state"],
+                      "properties": {
+                        "path": { "type": "string", "description": "inside the ruleset folder" },
+                        "state": { "enum": ["new", "differs", "taken"] },
+                        "why": { "type": "string", "description": "taken: which rule id is where already" },
+                        "diff": { "type": "string", "description": "differs: vault to plugin, unified" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "rulesets": {
       "title": "rules.rulesets: the rulesets that are loaded, and the ones in the archive of the vault.",
       "allOf": [
@@ -416,11 +463,11 @@
                 "required": ["n", "op", "ok", "changed_ids"],
                 "properties": {
                   "n": { "type": "integer", "minimum": 1 },
-                  "op": { "enum": ["new", "set", "retire", "reinstate", "move", "waive", "renew", "remove", "attach", "create_ruleset", "archive_ruleset", "restore_ruleset", "view_save", "view_delete"] },
+                  "op": { "enum": ["new", "set", "retire", "reinstate", "move", "waive", "renew", "remove", "attach", "create_ruleset", "archive_ruleset", "restore_ruleset", "pull_ruleset", "view_save", "view_delete"] },
                   "ok": { "type": "boolean" },
                   "id": { "type": "string" },
-                  "ruleset": { "type": "string", "description": "create_ruleset, archive_ruleset, restore_ruleset: the folder name of the ruleset (an entry of those operations has no id)" },
-                  "outcome": { "type": "string", "description": "created, changed, unchanged, retired, reinstated, moved, waived, renewed, removed, attached, archived, restored, deleted, would_*, conflict, failed" },
+                  "ruleset": { "type": "string", "description": "create_ruleset, archive_ruleset, restore_ruleset, pull_ruleset: the folder name of the ruleset (an entry of those operations has no id)" },
+                  "outcome": { "type": "string", "description": "created, changed, unchanged, retired, reinstated, moved, waived, renewed, removed, attached, archived, restored, deleted, pulled, would_*, conflict, failed" },
                   "etag_before": { "type": "string" },
                   "etag_after": { "type": "string" },
                   "changed_ids": { "type": "array", "items": { "type": "string" } },

@@ -1,0 +1,1 @@
+{"client_op_id":"c-4","digest":"sha256:13bedea2b2c1a743","dry_run":true,"engine":{"git":"golden","nvim":"golden","version":"0.1.0"},"generated_at":"2026-01-01T00:00:00Z","kind":"rules.result","ok":true,"plugin":"rules.nvim","results":[{"changed_ids":[],"n":1,"ok":true,"op":"pull_ruleset","outcome":"would_pull","ruleset":"demo"}],"schema":1,"source":{"id":"alpha"}}

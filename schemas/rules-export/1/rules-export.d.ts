@@ -14,6 +14,7 @@ export type RulesExport =
   | Sources
   | Waivers
   | Rulesets
+  | Pulls
   | Groupings
   | Views
   | Result
@@ -162,6 +163,75 @@ export type NextId = Head & {
 };
 
 /**
+ * rules.pulls: the public rulesets plugins offer, and what a pull of each would do to the vault.
+ */
+export type Pulls = Head & {
+  digest: unknown;
+  items: {
+    /**
+     * why there is no plan (a folder of that name that is not the plugin's, for one)
+     */
+    blocked?: string;
+    /**
+     * some differences were too large to carry
+     */
+    diff_cut?: boolean;
+    /**
+     * files that differ; they stay as they are in the vault
+     */
+    differs: number;
+    /**
+     * the files that are not the same in the vault
+     */
+    files: {
+      /**
+       * differs: vault to plugin, unified
+       */
+      diff?: string;
+      /**
+       * inside the ruleset folder
+       */
+      path: string;
+      state: "new" | "differs" | "taken";
+      /**
+       * taken: which rule id is where already
+       */
+      why?: string;
+    }[];
+    /**
+     * false: the rulesets list of the vault's .rules.json leaves this one out
+     */
+    listed: boolean;
+    /**
+     * files a pull makes
+     */
+    new: number;
+    /**
+     * the name of the plugin folder; what pull_ruleset takes
+     */
+    plugin: string;
+    /**
+     * the folder under rulesets/ of the vault
+     */
+    ruleset: string;
+    /**
+     * a new or differing file holds a lua_predicate check: in the vault that code runs with a check
+     */
+    runs_lua: boolean;
+    /**
+     * files not made: a rule id of theirs is in the vault already
+     */
+    taken: number;
+    /**
+     * identifies this plan; if_match of pull_ruleset. Absent when blocked
+     */
+    token?: string;
+  }[];
+  kind: "rules.pulls";
+  rev: unknown;
+};
+
+/**
  * rules.result: the answer of the write door (rules-ops/1), one entry per operation.
  */
 export type Result = Head & {
@@ -215,16 +285,16 @@ export type Result = Head & {
     inverse?: { [k: string]: unknown };
     n: number;
     ok: boolean;
-    op: "new" | "set" | "retire" | "reinstate" | "move" | "waive" | "renew" | "remove" | "attach" | "create_ruleset" | "archive_ruleset" | "restore_ruleset" | "view_save" | "view_delete";
+    op: "new" | "set" | "retire" | "reinstate" | "move" | "waive" | "renew" | "remove" | "attach" | "create_ruleset" | "archive_ruleset" | "restore_ruleset" | "pull_ruleset" | "view_save" | "view_delete";
     /**
-     * created, changed, unchanged, retired, reinstated, moved, waived, renewed, removed, attached, archived, restored, deleted, would_*, conflict, failed
+     * created, changed, unchanged, retired, reinstated, moved, waived, renewed, removed, attached, archived, restored, deleted, pulled, would_*, conflict, failed
      */
     outcome?: string;
     placed?: {
       layout?: string;
     };
     /**
-     * create_ruleset, archive_ruleset, restore_ruleset: the folder name of the ruleset (an entry of those operations has no id)
+     * create_ruleset, archive_ruleset, restore_ruleset, pull_ruleset: the folder name of the ruleset (an entry of those operations has no id)
      */
     ruleset?: string;
     /**

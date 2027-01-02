@@ -588,6 +588,7 @@ function M.hello(opts)
     "rulesets",
     "groupings",
     "views",
+    "pulls",
     "ops",
   })
   doc.limits = json.object({
@@ -610,6 +611,7 @@ function M.hello(opts)
     "create_ruleset",
     "archive_ruleset",
     "restore_ruleset",
+    "pull_ruleset",
     "view_save",
     "view_delete",
   })

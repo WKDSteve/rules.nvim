@@ -254,6 +254,24 @@ local function list_remove(root, text, name)
   return nil, "its .rules.json lists the ruleset too often"
 end
 
+---Whether the vault offers `rulesets/<name>`: its `.rules.json` has no list (or is not there), or the list names it.
+---@param root string
+---@param name string
+---@return boolean
+function M.lists(root, name)
+  local text = read(root .. "/.rules.json")
+  local list = text and scan_list(text)
+  if not list then
+    return true
+  end
+  for _, item in ipairs(list.items) do
+    if names(root, item.value, name) then
+      return true
+    end
+  end
+  return false
+end
+
 -- ── the vault ───────────────────────────────────────────────────────────────────
 
 ---@param path string

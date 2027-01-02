@@ -574,6 +574,36 @@ describe("rules-export/1 golden files", function()
     expect_golden("views", (api.call("views", nil, opts)))
   end)
 
+  it("match the pulls document and a pull dry run (one plugin, a fixed day)", function()
+    local base = tmp_dir()
+    local vault, plugin = base .. "/vault", base .. "/plugins/demo.nvim"
+    vim.fn.mkdir(vault .. "/rulesets", "p")
+    write_raw(vault .. "/rulesets/alpha/_rules/DEP/DEP-01.md", RULE_FILE)
+    write_raw(plugin .. "/rules/ruleset.json", '{"public":true,"name":"demo"}')
+    write_raw(plugin .. "/rules/_rules/DEM/DEM-01.md", "a file of the plugin\n")
+    write_raw(plugin .. "/rules/_rules/DEM/DEM-02.md", "```lua\n-- lua_predicate\n```\n")
+    write_raw(vault .. "/rulesets/demo/.pulled.json", '{"plugin":"demo.nvim"}')
+    write_raw(vault .. "/rulesets/demo/_rules/DEM/DEM-01.md", "a file changed in the vault\n")
+    local pull_ops, pull = require("rules.pull_ops"), require("rules.vault_pull")
+    local beside, sources = pull_ops.beside, pull.sources
+    pull_ops.beside = function()
+      return base .. "/plugins"
+    end
+    pull.sources = function()
+      return {}
+    end
+    local opts = { vault = vault, rulesets = { vault .. "/rulesets/alpha" }, today = "2026-01-01" }
+    local ok, err = pcall(function()
+      local text = api.call("pulls", nil, opts)
+      expect_golden("pulls", text)
+      local op = { op = "pull_ruleset", plugin = "demo.nvim", if_match = vim.json.decode(text).items[1].token }
+      local request = vim.json.encode({ client_op_id = "c-4", dry_run = true, ops = { op } })
+      expect_golden("result_pull", (api.call("ops", request, opts)))
+    end)
+    pull_ops.beside, pull.sources = beside, sources
+    assert(ok, err)
+  end)
+
   it("match the waivers document and a waive dry run (a project with a waivers file, a fixed day)", function()
     local root, opts = fixture()
     local project = tmp_dir()

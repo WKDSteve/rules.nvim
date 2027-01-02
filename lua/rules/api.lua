@@ -7,7 +7,8 @@
 --- project file, the vault; `today` is the date waivers are judged against, default the real one), hidden in every
 --- error text.
 ---
---- Methods: `hello`, `snapshot`, `list`, `rule`, `next_id`, `sources`, `waivers`, `rulesets` (read), `ops` (the write door,
+--- Methods: `hello`, `snapshot`, `list`, `rule`, `next_id`, `sources`, `waivers`, `rulesets`, `pulls` (read),
+--- `ops` (the write door,
 --- `rules.ops`).
 ---
 ---```lua
@@ -85,6 +86,12 @@ local api = api_mod.make({
       params = {},
       run = function(_, opts)
         return contract.views(opts)
+      end,
+    },
+    pulls = {
+      params = {},
+      run = function(_, opts)
+        return require("rules.pull_ops").document(opts)
       end,
     },
     ops = require("rules.ops").method(),
