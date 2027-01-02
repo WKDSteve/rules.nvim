@@ -19,7 +19,7 @@
 --- With no vault every verb but `create` says so once and does nothing else (a stray word on the command line
 --- included: the missing vault is what is reported). A vault that is named but not there is an error that says where it
 --- was named. There is no `new` and no `paste`: `:Rules new` makes a rule, and this command writes nothing but the
---- scaffold of `create`.
+--- scaffold of `create` and the missing files of `pull`.
 ---
 --- Not its job: the paths (`rules.vault_ops`), the scaffold (`rules.vault_scaffold`), the grammar (`rules.ui.vault_routes`).
 
@@ -733,6 +733,101 @@ function M.create(ctx)
   end)
 end
 
+-- ── pull ─────────────────────────────────────────────────────────────────────────────
+
+---`:RulesVault pull [<plugin>|<dir>] [--yes]`
+---
+---Takes the public ruleset a plugin ships (`rules.vault_pull`) into the vault. Says first what would happen and asks;
+---where the vault differs, the difference is shown and the file stays as it is.
+---@param ctx table
+function M.pull(ctx)
+  local vctx = vault_ctx()
+  if not vctx or not no_stray_words(ctx) then
+    return
+  end
+  local pull = require("rules.vault_pull")
+  local yes = ctx.flags and ctx.flags.yes
+
+  local function run(source)
+    local plan, err = pull.plan(source, vctx.root)
+    if not plan then
+      notify.error(tostring(err))
+      return
+    end
+    local function show_diff()
+      if plan.differs > 0 then
+        (M.show or require("rules.report.window").open)(pull.diff_lines(plan))
+      end
+    end
+    if plan.new == 0 then
+      if plan.differs == 0 then
+        notify.info(("%s: the vault has every file of %s already"):format(source.name, source.plugin))
+        return
+      end
+      notify.info(table.concat(pull.describe(plan), "\n"))
+      return show_diff()
+    end
+    local function make()
+      local made, werr = pull.apply(plan)
+      if not made then
+        notify.error(tostring(werr))
+        return
+      end
+      local lines = pull.describe(plan)
+      lines[#lines + 1] = ("%d file(s) made. Nothing is committed."):format(#made)
+      notify.info(table.concat(lines, "\n"))
+      show_diff()
+    end
+    if yes then
+      return make()
+    end
+    if not has_ui() then
+      notify.error("pull asks before it writes, and there is nobody to ask: run it with --yes")
+      return
+    end
+    require("rules.ui.confirm").yesno(table.concat(pull.describe(plan), "\n"), "make the new files", function(accepted)
+      if accepted then
+        make()
+      else
+        notify.info("nothing was pulled")
+      end
+    end)
+  end
+
+  local word = ctx.args and ctx.args.plugin
+  if word and word ~= "" then
+    local typed = typed_path(word)
+    if is_folder(typed) then
+      local source, err = pull.source(require("lib.nvim.cross.fs.expand_path")(typed))
+      if not source then
+        notify.error(tostring(err))
+        return
+      end
+      return run(source)
+    end
+    for _, source in ipairs(pull.sources()) do
+      if source.plugin == word then
+        return run(source)
+      end
+    end
+    notify.error(("no installed plugin '%s' ships a public ruleset (%s)"):format(word, pull.MANIFEST))
+    return
+  end
+
+  local sources = pull.sources()
+  if #sources == 0 then
+    notify.info(("no installed plugin ships a public ruleset (%s)"):format(pull.MANIFEST))
+    return
+  end
+  local names = {}
+  for i, source in ipairs(sources) do
+    names[i] = source.plugin
+  end
+  choose(names, "Plugin> ", function(index)
+    run(sources[index])
+  end)
+end
+
 -- ── bare command ─────────────────────────────────────────────────────────────────────
 
 ---The `:RulesVault` that waits for `git status` (a newer call replaces it: the table is its token) and its git.
@@ -785,6 +880,7 @@ function M.status(ctx)
     end
     lines[#lines + 1] =
       ":RulesVault open|clipboard|link|find|grep|tree|cdx [<ruleset>|<ID>|<FAMILY>] [rules|layouts|catalogs|all]"
+    lines[#lines + 1] = ":RulesVault pull [<plugin>] takes the ruleset a plugin ships"
     notify.info(table.concat(lines, "\n"))
   end
   local job = require("rules.vault").git_state_async(vctx.root, say)

@@ -29,6 +29,7 @@
 | `:RulesVault grep` | `[<ruleset>\|<ID>\|<FAMILY>] [<part>]` | — | Searches the content of the files, the same roots as `find` |
 | `:RulesVault tree` | `[<ruleset>\|<ID>\|<FAMILY>]` | — | Shows a ruleset as a tree: family, then rules, with counts per family and a `[retired]` marker |
 | `:RulesVault cdx` | `[<ruleset>\|<ID>\|<FAMILY>] [<part>]` | `--rel` | Copies a prompt for an agent session to the `+` register (the same thin path as `:TasksVault cdx`) |
+| `:RulesVault pull` | `[<plugin>\|<dir>]` | `--yes` | Takes the public ruleset a plugin ships into the vault: asks, makes the missing files, never writes over one, shows where the vault differs. See [`pull`](#pull) |
 | `:RulesVault create` | `[<dir>] [<name>]` | `--git`, `--yes`, `--force` | Makes a rules vault: lists what happens and the step that is left to you, asks, then makes the missing files. Never overwrites a file, never adds a remote. When another vault is in use, the plan question says so and asks (`--yes` without `--force`, or no one to ask, still refuses) |
 
 `:Rules check`, `gate`, `catalog` and `agent` refuse a word they have no place for (`unexpected argument: …`) and do
@@ -121,6 +122,31 @@ ones the vault offers, `rules.vault.rulesets()`.
   (`no vault is configured: ... -- :RulesVault create <dir> makes one`) and
   does nothing else. A vault that is named but is not a folder is an error that
   says where it was named (`$RULES_VAULT: the vault is not a folder`).
+
+### `pull`
+
+`:RulesVault pull [<plugin>|<dir>] [--yes]` takes the ruleset a plugin ships into the vault in use. With no word it
+picks among the plugins on the runtimepath that ship one (with lazy loading: the loaded ones); the folder of a plugin
+names any other.
+
+A plugin offers a ruleset with `rules/ruleset.json` at its root, and the files beside it become
+`rulesets/<name>/` of the vault:
+
+```json
+{ "public": true, "name": "my-plugin" }
+```
+
+- Only a manifest that says `"public": true` is offered. The name is a ruleset name (see [`create`](#create)).
+- It **lists what it would make and asks** (`--yes` skips the question and is needed without a screen). Nothing is
+  committed.
+- A missing file is made. A file that differs **stays as it is**: the difference is shown (vault against plugin).
+  Line ends do not count as a difference.
+- The folder is the plugin's own. A ruleset folder that was not made by a pull from the same plugin (noted in
+  `.pulled.json` there) is left alone altogether, so nothing a plugin ships can join rules you wrote.
+- Names that start with a dot are not taken. Links in the plugin's `rules/` folder are not followed, and nothing is written through a link that leads out of the
+  vault.
+- Rules can check with Lua (`lua_predicate`), and the vault's rules are trusted: the plan says so when a new or
+  differing file holds such a check.
 
 ### `create`
 

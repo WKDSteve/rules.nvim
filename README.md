@@ -120,6 +120,10 @@ becomes a task), and `:RulesVault create ~/rules-vault` makes a vault: it lists 
 yours (`vault = ...` in `setup()` or `$RULES_VAULT`), never overwrites a file and never adds a remote. See
 [docs/BINDINGS.md](docs/BINDINGS.md#finding-rules-in-the-vault).
 
+A plugin can ship a public ruleset in its `rules/` folder; `:RulesVault pull` takes it into your vault. It asks first,
+makes only the files that are missing, shows where yours differ and leaves them as they are. See
+[docs/BINDINGS.md](docs/BINDINGS.md#pull).
+
 ## Why no bundled rules
 
 Most rule/lint tools that ship an opinionated default get forked or fought
@@ -161,7 +165,7 @@ separate pass over the tree with no shared cache.
 
 `cmd = { "Rules", "RulesVault" }`: the whole surface today is two usercommands, `:Rules` (`check`,
 `gate`, `show`, `stats`, `catalog`, `new`, `set`, `retire`, `reinstate`, `move`, `list`, `waive`, `renew`, `unwaive`, `agent`, `review`, `messages`) and
-`:RulesVault` (`open`, `clipboard`, `link`, `find`, `grep`, `tree`, `cdx`, `create`), run on
+`:RulesVault` (`open`, `clipboard`, `link`, `find`, `grep`, `tree`, `cdx`, `pull`, `create`), run on
 demand — nothing here needs to run at startup. Without `RulesVault` in `cmd`, lazy.nvim
 does not know the command until `:Rules` has loaded the plugin.
 

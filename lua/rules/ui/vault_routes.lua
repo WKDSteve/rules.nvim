@@ -4,6 +4,7 @@
 --- ```
 --- :RulesVault open|clipboard|link|find|grep|tree|cdx [<ruleset>|<ID>|<FAMILY>] [<part>]
 --- :RulesVault create [<dir>] [<name>] [--git] [--yes] [--force]
+--- :RulesVault pull [<plugin>|<dir>] [--yes]
 --- ```
 --- `<part>` is `rules` (default), `layouts`, `catalogs` or `all`. A rule id or a family has no part. Every flag and every
 --- positional argument carries a `desc`: the option float shows it, and `TESTS/vault_cmd_spec.lua` pins that none is left
@@ -111,10 +112,23 @@ function M.part_candidates(arg_lead, cmd_line)
   return prefix(ops.PARTS, arg_lead)
 end
 
----Register `RULES_VAULT_TARGET` and `RULES_VAULT_PART`. Safe to call twice.
+---Register `RULES_VAULT_TARGET`, `RULES_VAULT_PART` and `RULES_VAULT_PLUGIN`. Safe to call twice.
 ---@return nil
 function M.register_types()
   local argtypes = require("lib.nvim.bindings.usercmd.composer.argtypes")
+  argtypes.register("RULES_VAULT_PLUGIN", {
+    desc = "Plugin that ships a public ruleset, or its folder",
+    validate = function(raw)
+      return true, raw, nil
+    end,
+    complete = function(arg_lead)
+      local names = {}
+      for _, source in ipairs(require("rules.vault_pull").sources()) do
+        names[#names + 1] = source.plugin
+      end
+      return prefix(names, arg_lead)
+    end,
+  })
   argtypes.register("RULES_VAULT_TARGET", {
     desc = "Ruleset of the vault, rule id or family; a part word alone also works",
     validate = function(raw)
@@ -176,6 +190,9 @@ local LINK = {
 M.FLAGS = {
   clipboard = { REL, LINK },
   cdx = { REL },
+  pull = {
+    { name = "yes", bool = true, desc = "Make the missing files without asking" },
+  },
   create = {
     { name = "git", bool = true, desc = "Run git init in the folder (no remote, nothing is pushed)" },
     { name = "yes", bool = true, desc = "Skip the question that lists what will happen" },
@@ -217,6 +234,23 @@ function M.routes()
     target_route("grep", "Search the content of the files of a ruleset, a family or a part through pickers.nvim"),
     target_route("tree", "Show a ruleset as a tree: family, then rules, with counts per family and a marker on the retired ones"),
     target_route("cdx", "Copy a prompt for an agent session that names the rule, family or part to the + register", M.FLAGS.cdx),
+    {
+      path = { "pull" },
+      args = {
+        {
+          name = "plugin",
+          type = "RULES_VAULT_PLUGIN",
+          optional = true,
+          desc = "Plugin or its folder (default: pick from the installed ones that ship a ruleset)",
+        },
+      },
+      flags = M.FLAGS.pull,
+      desc = "Take the public ruleset a plugin ships into the vault: makes the missing files, never writes over one, "
+        .. "shows where the vault differs",
+      run = function(ctx)
+        cmd().pull(ctx)
+      end,
+    },
     {
       path = { "create" },
       args = {

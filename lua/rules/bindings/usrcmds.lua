@@ -401,9 +401,10 @@ function M.setup()
     routes = routes,
   })
 
-  -- open, clipboard, link, find, grep, tree, cdx, create: finding the rules in the vault (`rules.ui.vault_routes`)
+  -- open, clipboard, link, find, grep, tree, cdx, pull, create: finding the rules in the vault (`rules.ui.vault_routes`)
   composer.verb("RulesVault", {
-    desc = "The rules vault: open, copy, link, search and show its rulesets, rules and families; create a vault",
+    desc = "The rules vault: open, copy, link, search and show its rulesets, rules and families; create a vault, "
+      .. "pull a plugin's ruleset",
     routes = require("rules.ui.vault_routes").routes(),
     default = function(ctx)
       require("rules.ui.vault_cmd").status(ctx)

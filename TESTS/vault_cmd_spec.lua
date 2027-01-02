@@ -1070,7 +1070,7 @@ describe(":RulesVault", function()
         verbs[#verbs + 1] = table.concat(route.path, " ")
       end
       table.sort(verbs)
-      assert.are.same({ "cdx", "clipboard", "create", "find", "grep", "link", "open", "tree" }, verbs)
+      assert.are.same({ "cdx", "clipboard", "create", "find", "grep", "link", "open", "pull", "tree" }, verbs)
       assert.is_not_nil(require("lib.nvim.bindings.usercmd.composer").registry().Rules)
     end)
 
